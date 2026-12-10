@@ -84,7 +84,8 @@
         correct: Math.max(0, Math.min(100000, Number(stat.correct) || 0)),
         streak: Math.max(0, Math.min(1000, Number(stat.streak) || 0)),
         manual: Math.max(0, Math.min(100000, Number(stat.manual) || 0)),
-        days: Array.isArray(stat.days) ? stat.days.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : []
+        days: Array.isArray(stat.days) ? stat.days.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : [],
+        manualDays: Array.isArray(stat.manualDays) ? stat.manualDays.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : []
       };
     }
     return { version: 1, items };
@@ -92,7 +93,7 @@
   function record(progress, id, kind, date) {
     if (!BY_ID[id] || !["correct","wrong","manual"].includes(kind)) return safeProgress(progress);
     const result = safeProgress(progress);
-    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, days: [] };
+    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, days: [], manualDays: [] };
     current.attempts += 1;
     if (kind === "correct") {
       current.correct += 1;
@@ -101,7 +102,12 @@
       if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.days.includes(day)) current.days.push(day);
       current.days = current.days.slice(-15);
     } else if (kind === "wrong") current.streak = 0;
-    else current.manual += 1;
+    else {
+      current.manual += 1;
+      const day = String(date || "").slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.manualDays.includes(day)) current.manualDays.push(day);
+      current.manualDays = current.manualDays.slice(-15);
+    }
     result.items[id] = current;
     return result;
   }
@@ -109,7 +115,9 @@
     const stat = progress && progress.items && progress.items[id];
     if (!stat || !stat.attempts) return 0;
     if (stat.correct >= 5 && stat.streak >= 3 && stat.days && stat.days.length >= 2) return 3;
-    if (stat.correct >= 3) return 2;
+    // Manual reviews can also progress, but require multiple separate days. UI marks them as self-checked.
+    if (stat.manual >= 5 && stat.manualDays && stat.manualDays.length >= 3) return 3;
+    if (stat.correct >= 3 || (stat.manual >= 3 && stat.manualDays && stat.manualDays.length >= 2)) return 2;
     return 1;
   }
   function chooseNext(items, progress, excludeId) {
