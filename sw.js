@@ -1,6 +1,6 @@
 /* Shortcut Cat: minimal same-origin offline app cache. No analytics or remote data. */
 "use strict";
-const CACHE_NAME = "shortcut-cat-v04-pixel-20261210";
+const CACHE_NAME = "shortcut-cat-v05-keyboard-20261211";
 const APP_FILES = ["./", "./index.html", "./styles.css", "./src/shortcuts.js", "./src/app.js",
   "./app.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png",
   "./assets/cat-still.png", "./assets/cat-logo.png", "./assets/cat-idle.gif", "./assets/cat-blink.gif", "./assets/cat-tail.gif", "./assets/cat-walk.gif", "./assets/cat-run.gif", "./assets/cat-jump.gif", "./assets/cat-happy.gif", "./assets/cat-confused.gif", "./assets/cat-groom.gif", "./assets/cat-sleep.gif"];
