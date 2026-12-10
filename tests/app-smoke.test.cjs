@@ -1,0 +1,116 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const core = require("../src/shortcuts.js");
+const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
+
+function startApp() {
+  const handlers = {};
+  const storage = new Map();
+  const navButtons = ["home", "tree", "practice", "library", "game"].map(view => ({
+    dataset: { view },
+    classList: { toggle() {} },
+    setAttribute() {},
+    removeAttribute() {}
+  }));
+  const main = {
+    innerHTML: "",
+    addEventListener: (name, fn) => { handlers["main:" + name] = fn; }
+  };
+  const osSelect = { value: "win", addEventListener: (name, fn) => { handlers["os:" + name] = fn; } };
+  const toast = { textContent: "", classList: { add() {}, remove() {} } };
+  const location = { hash: "#home" };
+  const context = {
+    window: {
+      ShortcutCatCore: core,
+      scrollTo() {},
+      clearTimeout() {},
+      setTimeout() { return 1; },
+      addEventListener: (name, fn) => { handlers["window:" + name] = fn; }
+    },
+    document: {
+      getElementById: id => ({ "app-content": main, "os-switch": osSelect, toast }[id]),
+      querySelectorAll: () => navButtons,
+      querySelector: () => ({ focus() {}, classList: { remove() {} } }),
+      addEventListener: (name, fn) => { handlers["document:" + name] = fn; }
+    },
+    localStorage: {
+      getItem: name => storage.get(name) ?? null,
+      setItem: (name, value) => storage.set(name, value)
+    },
+    history: { replaceState(_state, _title, hash) { location.hash = hash; } },
+    location,
+    Date,
+    console
+  };
+  context.document.querySelector = selector => {
+    if (selector === ".main-nav") return { addEventListener: (name, fn) => { handlers["nav:" + name] = fn; } };
+    if (selector === ".brand") return { addEventListener: (name, fn) => { handlers["brand:" + name] = fn; } };
+    return { focus() {}, classList: { remove() {} } };
+  };
+  vm.runInNewContext(script, context);
+  const click = dataset => handlers["main:click"]({ target: { closest: () => ({ dataset, hasAttribute: name => name === "data-game-restart" && "gameRestart" in dataset }) } });
+  const navigate = view => handlers["nav:click"]({ target: { closest: () => ({ dataset: { view } }) } });
+  const key = key => {
+    let prevented = false;
+    handlers["document:keydown"]({
+      key, code: "Key" + key.toUpperCase(), ctrlKey: true, metaKey: false,
+      shiftKey: false, altKey: false, repeat: false, isComposing: false,
+      target: { tagName: "DIV", isContentEditable: false },
+      preventDefault() { prevented = true; }
+    });
+    return prevented;
+  };
+  return { main, storage, handlers, click, navigate, key, osSelect };
+}
+test("home renders initial learning status and all category cards", () => {
+  const ui = startApp();
+  assert.match(ui.main.innerHTML, /ショートカットを、/);
+  assert.match(ui.main.innerHTML, /基本操作/);
+  assert.match(ui.main.innerHTML, /ファイル管理/);
+});
+test("skill tree and dictionary render from navigation", () => {
+  const ui = startApp();
+  ui.navigate("tree");
+  assert.match(ui.main.innerHTML, /学びの地図/);
+  assert.match(ui.main.innerHTML, /コピーする/);
+  ui.navigate("library");
+  assert.match(ui.main.innerHTML, /ショートカット辞典/);
+  assert.match(ui.main.innerHTML, /30 件表示/);
+});
+test("practice records a correct keyboard input and next button", () => {
+  const ui = startApp();
+  ui.click({ goPractice: "copy" });
+  assert.match(ui.main.innerHTML, /コピーする/);
+  assert.equal(ui.key("c"), true);
+  assert.match(ui.main.innerHTML, /正解！/);
+  assert.match(ui.main.innerHTML, /次の問題へ/);
+  const saved = JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  assert.equal(saved.items.copy.correct, 1);
+});
+test("self-check is not counted as an automatic key success", () => {
+  const ui = startApp();
+  ui.click({ goPractice: "close-tab" });
+  ui.click({ mark: "practice" });
+  const saved = JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  assert.equal(saved.items["close-tab"].manual, 1);
+  assert.equal(saved.items["close-tab"].correct, 0);
+});
+test("CAT RUN accepts a keyboard answer and advances", () => {
+  const ui = startApp();
+  ui.navigate("game");
+  assert.match(ui.main.innerHTML, /CAT RUN/);
+  assert.equal(ui.key("c"), true);
+  assert.match(ui.main.innerHTML, /1 <small>\\/ 5<\\/small>/);
+});
+test("OS switch updates the displayed shortcut", () => {
+  const ui = startApp();
+  ui.click({ goPractice: "copy" });
+  ui.osSelect.value = "mac";
+  ui.handlers["os:change"]();
+  ui.click({ hint: "practice" });
+  assert.match(ui.main.innerHTML, /⌘/);
+});
