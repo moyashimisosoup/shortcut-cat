@@ -160,3 +160,13 @@ test("pause stops physical input", () => {
   ui.click({goPractice:"copy"}); ui.click({capture:"pause"});
   assert.equal(ui.key("c"),false);
 });
+
+test("home and practice use raster GIFs with reduced-motion PNG fallback",()=>{
+  const ui=startApp();
+  assert.match(ui.main.innerHTML,/cat-idle.gif/);
+  assert.match(ui.main.innerHTML,/cat-still.png/);
+  ui.click({goPractice:"copy"});
+  assert.match(ui.main.innerHTML,/practice-cat/);
+  ui.key("c");
+  assert.match(ui.main.innerHTML,/cat-happy.gif/);
+});

@@ -29,6 +29,7 @@
     gameHint: false,
     gameFeedback: "",
     gameJump: false,
+    gameMotionToken: 0,
     keyboardLocked: false,
     keyboardPending: false,
     keyboardGeneration: 0,
@@ -85,14 +86,12 @@
     return '<span class="badge ' + (x >= 2 ? "done" : x === 1 ? "mid" : "") + '">' +
       (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + label + "</span>";
   }
-  function catSvg(extraClass = "") {
-    return '<svg class="' + extraClass + '" viewBox="0 0 88 92" role="img" aria-label="小さなネコ">' +
-      '<g fill="#fff" stroke="#353733" stroke-width="2.7" stroke-linejoin="miter">' +
-      '<path d="M16 70V29L29 15 41 30H51L63 15 77 28V70L65 81H29Z"/>' +
-      '<path d="M18 61H8v-9l-6-7" fill="none"/>' +
-      '<path d="M29 80v9m35-9v9" fill="none"/>' +
-      '</g><g fill="#353733"><rect x="33" y="47" width="5" height="5"/><rect x="58" y="47" width="5" height="5"/>' +
-      '<rect x="46" y="57" width="5" height="3"/></g><path d="M23 59H10m59 0h13" stroke="#353733" stroke-width="2"/></svg>';
+  function catImage(extraClass = "", pose = "idle") {
+    const allowed = ["idle","blink","tail","walk","run","jump","happy","confused","groom","sleep"];
+    const safe = allowed.includes(pose) ? pose : "idle";
+    return '<picture class="pixel-cat ' + extraClass + '">' +
+      '<source media="(prefers-reduced-motion: reduce)" srcset="./assets/cat-still.png">' +
+      '<img src="./assets/cat-' + safe + '.gif" width="48" height="48" alt="小さなドット絵のネコ"></picture>';
   }
   function heading(title, lead, eyebrow = "LEARNING") {
     return '<div class="page-intro"><div class="overline">' + eyebrow + '</div><h1>' +
@@ -106,7 +105,7 @@
       '</div><button class="btn" data-go-practice="' + escapeHtml(chooseNext(SHORTCUTS, state.progress)?.id || "copy") + '">今日の練習をはじめる　→</button> <button class="btn secondary" data-view="guide">初めての方はこちら</button></div>' +
       '<div class="hero-side"><div><div class="overline">MEET THE CAT</div><h2>静かに、ちょこちょこ。</h2>' +
       '<p>練習の合間に、ネコが小さく走るゲームもあります。</p></div>' +
-      catSvg("hero-cat") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
+      catImage("hero-cat","idle") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
       '<section class="metrics" aria-label="習得状況">' +
       '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作</small></div>' +
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
@@ -211,8 +210,8 @@
       (state.keyboardLocked ? '<button class="btn secondary small" data-capture="stop">全画面練習を終了</button>' :
         (lockAvailable() ? '<button class="btn secondary small" data-capture="lock">全画面で練習（対応環境）</button>' : "")) +
       '<button class="btn ghost small" data-capture="' + (state.captureEnabled ? "pause" : "resume") + '">' +
-      (state.captureEnabled ? "実キー入力を停止" : "実キー入力を再開") + '</button></div>' +
-      '<p class="capture-note">予約キーは完全には封じられません。画面入力の問題では実キーを押さないでください。</p>';
+      (state.captureEnabled ? "画面入力に切替" : "実キー入力を再開") + '</button></div>' +
+      '<p class="capture-note">通常練習ではブラウザの予約キーが発動することがあります。全画面捕捉を試すか、画面上のキーで回答してください。</p>';
   }
   function virtualKeyboard() {
     const rows = [["Ctrl","Shift","Alt",state.os === "mac" ? "⌘" : "Win","Fn"],["Q","W","E","R","T","Y","U","I","O","P"],["A","S","D","F","G","H","J","K","L"],["Z","X","C","V","B","N","M"],["Tab","Space","Return","Delete","F2","F11","4","ArrowUp","ArrowDown"]];
@@ -236,6 +235,7 @@
     return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
       '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
       '</span>' + status(item) + '</div><div class="training-center">' +
+      catImage("practice-cat", state.feedbackType === "success" ? "happy" : state.feedbackType === "error" ? "confused" : "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
       '<div class="capture" id="key-capture" tabindex="0" role="note">' +
@@ -280,7 +280,7 @@
       '<div class="progress-track"><span style="width:' + (state.gameStep / 5 * 100) + '%"></span></div>' +
       '<div class="cat-stage" aria-label="ネコの進行状況 ' + state.gameStep + ' / 5">' +
       '<span class="cat-stage-label">CAT / 01</span><div class="cat-ground"></div>' +
-      '<div class="cat-sprite' + moving + '" style="left:' + Math.min(8 + state.gameStep * 12, 68) + '%">' + catSvg() + '</div>' +
+      '<div class="cat-sprite' + moving + '" style="left:' + Math.min(8 + state.gameStep * 12, 68) + '%">' + catImage("", complete ? "happy" : state.gameJump ? "jump" : "idle") + '</div>' +
       (complete ? "" : '<div class="cat-obstacle" aria-hidden="true"></div>') +
       '<div class="cat-flag" aria-hidden="true"></div></div>' +
       (complete ?
@@ -464,15 +464,17 @@
     persist();
     state.gameStep++;
     state.gameJump = true;
+    const motion = ++state.gameMotionToken;
     state.gameFeedback = isAuto ? "正解！ ネコが進みました。" : "自分で確認して、ネコが進みました。";
     const next = chooseNext(gamePool, state.progress, state.gameQuestion);
     if (next) state.gameQuestion = next.id;
     state.gameHint = false;
     render();
     window.setTimeout(() => {
+      if (motion !== state.gameMotionToken) return;
       state.gameJump = false;
-      document.querySelector(".cat-sprite")?.classList.remove("jump");
-    }, 500);
+      if (state.view === "game") render();
+    }, 900);
   }
   main.addEventListener("click", event => {
     const btn = event.target.closest("button");

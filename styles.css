@@ -57,3 +57,14 @@
 
 /* v0.4 practice safety and on-screen keyboard */
 .capture-controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:.78rem;color:var(--mute)}.capture-note{font-size:.75rem;margin:0 0 12px}.virtual-board{padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;margin-bottom:15px}.virtual-board p{margin:0 0 10px;font-size:.82rem}.virtual-row{display:flex;justify-content:center;gap:4px;margin:5px 0}.virtual-key{flex:1;min-width:0;max-width:68px;font-size:clamp(.62rem,1.6vw,.9rem);padding:8px 2px;overflow-wrap:anywhere;border:1px solid var(--line);border-bottom:2px solid #a8aaa5;background:white;border-radius:5px;color:var(--ink);font-weight:650}.virtual-key.selected{background:var(--dark);color:white}.virtual-answer{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:flex-end;margin-top:12px}.virtual-answer span{margin-right:auto;font-size:.83rem}
+
+/* Original raster sprite assets, never draw cat shapes using SVG. */
+.brand-cat{image-rendering:pixelated;object-fit:contain;flex-shrink:0}
+.pixel-cat{display:block;image-rendering:pixelated}
+.pixel-cat img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.hero-cat{width:144px;height:144px;transform:none;right:18px;bottom:7px}
+.practice-cat{width:72px;height:72px;margin:0 auto 10px}
+.cat-sprite{animation:none!important;height:80px;width:80px;transition:left .4s ease}
+.cat-sprite .pixel-cat{width:100%;height:100%}
+@media(max-width:800px){.hero-cat{width:112px;height:112px}}
+@media(prefers-reduced-motion:reduce){.cat-sprite{transition:none}}
