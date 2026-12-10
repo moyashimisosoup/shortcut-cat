@@ -1,0 +1,127 @@
+/* Shortcut Cat: public, dependency-free curriculum and key-matching functions. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.ShortcutCatCore = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+  const CATEGORIES = [
+    { id: "basic", label: "基本操作", icon: "◉", description: "最初に覚えたい、毎日使うキー" },
+    { id: "editing", label: "文章編集", icon: "✎", description: "文書・メールの操作を軽快に" },
+    { id: "browser", label: "ブラウザ", icon: "▤", description: "タブの行き来をもっと素早く" },
+    { id: "window", label: "ウィンドウ", icon: "▣", description: "画面・アプリを切り替える" },
+    { id: "files", label: "ファイル管理", icon: "▧", description: "フォルダーを扱う基本動作" }
+  ];
+  // Only safe-ish shortcuts are offered for Web key capture; OS/browser reserved ones use self-check.
+  // Even auto entries can be intercepted by a browser. Every practice question has a fallback.
+  const raw = [
+    ["copy","basic","コピーする","選択した文字やファイルをコピーします。","Ctrl+C","⌘+C",1],
+    ["paste","basic","貼り付ける","コピーした内容を貼り付けます。","Ctrl+V","⌘+V",1],
+    ["cut","basic","切り取る","選択したものを切り取り、別の場所に移します。","Ctrl+X","⌘+X",1],
+    ["undo","basic","元に戻す","直前の操作を取り消します。","Ctrl+Z","⌘+Z",1],
+    ["redo","basic","やり直す","取り消した操作をやり直します。","Ctrl+Y","⌘+Shift+Z",0],
+    ["select-all","basic","すべて選択","表示中の文章などをまとめて選択します。","Ctrl+A","⌘+A",1],
+    ["bold","editing","太字にする","対応するエディターで太字を切り替えます。","Ctrl+B","⌘+B",1],
+    ["italic","editing","斜体にする","対応するエディターで斜体を切り替えます。","Ctrl+I","⌘+I",0],
+    ["underline","editing","下線を付ける","対応するエディターで下線を切り替えます。","Ctrl+U","⌘+U",0],
+    ["find","editing","ページ内を検索","開いているページや文書の文字を探します。","Ctrl+F","⌘+F",0],
+    ["save","editing","保存する","対応するアプリで現在の内容を保存します。","Ctrl+S","⌘+S",0],
+    ["print","editing","印刷する","印刷画面を開きます。","Ctrl+P","⌘+P",0],
+    ["new-tab","browser","新しいタブ","ブラウザで新しいタブを開きます。","Ctrl+T","⌘+T",0],
+    ["close-tab","browser","タブを閉じる","現在のタブを閉じます。","Ctrl+W","⌘+W",0],
+    ["restore-tab","browser","閉じたタブを復元","直前に閉じたタブを復元します。","Ctrl+Shift+T","⌘+Shift+T",0],
+    ["next-tab","browser","次のタブへ","右隣のブラウザタブに移動します。","Ctrl+Tab","Ctrl+Tab",0],
+    ["prev-tab","browser","前のタブへ","左隣のブラウザタブに移動します。","Ctrl+Shift+Tab","Ctrl+Shift+Tab",0],
+    ["address","browser","アドレスバーへ","ブラウザのアドレス入力欄を選択します。","Ctrl+L","⌘+L",0],
+    ["switch-app","window","アプリを切り替える","開いているアプリの切り替え画面を使います。","Alt+Tab","⌘+Tab",0],
+    ["desktop","window","デスクトップを表示","開いているウィンドウをよけてデスクトップを見ます。","Win+D","Fn+F11",0],
+    ["screen-shot","window","範囲スクリーンショット","画面の指定範囲を画像として取得します。","Win+Shift+S","⌘+Shift+4",0],
+    ["lock","window","画面をロック","端末をロックします。","Win+L","Ctrl+⌘+Q",0],
+    ["minimize","window","ウィンドウをしまう","Windowsは現在のウィンドウを縮小/最小化、Macは最小化します。","Win+ArrowDown","⌘+M",0],
+    ["app-fullscreen","window","画面を広く使う","Windowsは最大化、Macは対応アプリをフルスクリーンにします。","Win+ArrowUp","Ctrl+⌘+F",0],
+    ["new-folder","files","新しいフォルダー","エクスプローラー / Finderでフォルダーを作成します。","Ctrl+Shift+N","⌘+Shift+N",0],
+    ["rename","files","名前を変更","選択中のファイル名・フォルダー名を変更します。","F2","Return",0],
+    ["file-search","files","ファイルを探す","Windows検索 / MacのSpotlightを開きます。","Win+S","⌘+Space",0],
+    ["file-info","files","ファイル情報を見る","Windowsのプロパティ / Macの情報を見る画面を開きます。","Alt+Enter","⌘+I",0],
+    ["trash","files","ごみ箱に移す","選択中のファイルをごみ箱へ移します。","Delete","⌘+Delete",0],
+    ["new-file-window","files","管理ウィンドウを開く","エクスプローラー / Finderで新しいウィンドウを開きます。","Ctrl+N","⌘+N",0]
+  ];
+  const SHORTCUTS = raw.map(([id, category, title, description, win, mac, auto]) =>
+    Object.freeze({ id, category, title, description, win, mac, auto: Boolean(auto) }));
+  const BY_ID = Object.fromEntries(SHORTCUTS.map(item => [item.id, item]));
+  const modifierTokens = new Set(["ctrl","⌘","cmd","command","shift","alt","option","win","fn"]);
+  function parseCombo(combo) {
+    if (typeof combo !== "string" || !combo) return null;
+    const tokens = combo.split("+").map(token => token.trim());
+    const last = tokens[tokens.length - 1];
+    return { modifiers: tokens.slice(0, -1).map(t => t.toLowerCase()), key: last };
+  }
+  function matchesShortcut(event, item, os) {
+    if (!event || !item || !item.auto) return false;
+    const combo = parseCombo(os === "mac" ? item.mac : item.win);
+    if (!combo) return false;
+    const m = combo.modifiers;
+    if (m.some(mod => !modifierTokens.has(mod))) return false;
+    if (m.includes("win") || m.includes("fn")) return false;
+    const expected = combo.key.toLowerCase();
+    const actual = String(event.key || "").toLowerCase();
+    const code = String(event.code || "").toLowerCase();
+    const keyMatch = actual === expected || code === "key" + expected || code === "digit" + expected;
+    return keyMatch &&
+      Boolean(event.ctrlKey) === m.includes("ctrl") &&
+      Boolean(event.metaKey) === (m.includes("⌘") || m.includes("cmd") || m.includes("command")) &&
+      Boolean(event.shiftKey) === m.includes("shift") &&
+      Boolean(event.altKey) === (m.includes("alt") || m.includes("option"));
+  }
+  function initialProgress() { return { version: 1, items: {} }; }
+  function safeProgress(value) {
+    if (!value || value.version !== 1 || typeof value.items !== "object" || !value.items) return initialProgress();
+    const items = {};
+    for (const [id, stat] of Object.entries(value.items)) {
+      if (!BY_ID[id] || !stat || typeof stat !== "object") continue;
+      items[id] = {
+        attempts: Math.max(0, Math.min(100000, Number(stat.attempts) || 0)),
+        correct: Math.max(0, Math.min(100000, Number(stat.correct) || 0)),
+        streak: Math.max(0, Math.min(1000, Number(stat.streak) || 0)),
+        manual: Math.max(0, Math.min(100000, Number(stat.manual) || 0)),
+        days: Array.isArray(stat.days) ? stat.days.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : []
+      };
+    }
+    return { version: 1, items };
+  }
+  function record(progress, id, kind, date) {
+    if (!BY_ID[id] || !["correct","wrong","manual"].includes(kind)) return safeProgress(progress);
+    const result = safeProgress(progress);
+    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, days: [] };
+    current.attempts += 1;
+    if (kind === "correct") {
+      current.correct += 1;
+      current.streak += 1;
+      const day = String(date || "").slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.days.includes(day)) current.days.push(day);
+      current.days = current.days.slice(-15);
+    } else if (kind === "wrong") current.streak = 0;
+    else current.manual += 1;
+    result.items[id] = current;
+    return result;
+  }
+  function level(progress, id) {
+    const stat = progress && progress.items && progress.items[id];
+    if (!stat || !stat.attempts) return 0;
+    if (stat.correct >= 5 && stat.streak >= 3 && stat.days && stat.days.length >= 2) return 3;
+    if (stat.correct >= 3 && stat.streak >= 2) return 2;
+    return 1;
+  }
+  function chooseNext(items, progress, excludeId) {
+    const candidates = items.filter(item => item.id !== excludeId);
+    if (!candidates.length) return items[0] || null;
+    return candidates.slice().sort((a, b) => {
+      const la = level(progress, a.id), lb = level(progress, b.id);
+      if (la !== lb) return la - lb;
+      const ca = progress?.items?.[a.id]?.attempts || 0;
+      const cb = progress?.items?.[b.id]?.attempts || 0;
+      return ca - cb;
+    })[0];
+  }
+  return { CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, initialProgress, safeProgress, record, level, chooseNext };
+});
