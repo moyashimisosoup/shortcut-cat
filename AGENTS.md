@@ -3,7 +3,7 @@
 - APP-ID: APP-032（全体台帳への正式登録を基準とする）
 - 正本: この公開GitHubリポジトリ。App Factory申請: https://github.com/moyashimisosoup/app-factory/issues/21
 - 主目的: Windows/macOSのショートカットキーを学習・定着させる。ゲームは復習を支える補助機能。
-- 現段階: Web試作v0.3・GitHub Pages Actions成功・公開HTML/manifest取得確認済み。Windows/Mac/iPhone実機検収待ち。
+- 現段階: Web試作v0.4・main統合・CI/Pages成功。v0.5は設計段階、Windows/Mac/iPhone実機検収待ち。
 
 ## 設計原則
 1. スキルツリー、操作解説、実キー入力判定、反復復習を優先。ゲーム要素はいつでも無効化可能。
@@ -18,3 +18,7 @@
 - 小規模なPRとテストを優先し、動作未検証の項目を「完成」と記載しない。
 - リポジトリPublicにつき秘密鍵・認証情報・学校や利用者の非公開データはコミットしない。
 - 主な開発環境はブラウザ・GitHub等のクラウド。ローカル依存を最小化する。
+
+## v0.5参照資料
+- docs/CAT_DESIGN_OPTIONS.md：原画10案比較・選定。採用前に既存素材を上書きしない。
+- docs/V05_IMPLEMENTATION_PLAN.md：優先タスクと検収基準。通常画面優先、全画面捕捉は任意、OS予約キーは安全な画面入力を優先。
