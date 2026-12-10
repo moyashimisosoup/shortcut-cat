@@ -104,7 +104,7 @@ test("CAT RUN accepts a keyboard answer and advances", () => {
   ui.navigate("game");
   assert.match(ui.main.innerHTML, /CAT RUN/);
   assert.equal(ui.key("c"), true);
-  assert.match(ui.main.innerHTML, /1 <small>\\/ 5<\\/small>/);
+  assert.ok(ui.main.innerHTML.includes("1 <small>/ 5</small>"));
 });
 test("OS switch updates the displayed shortcut", () => {
   const ui = startApp();
