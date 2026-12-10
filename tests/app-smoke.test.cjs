@@ -122,3 +122,19 @@ test("getting started guide provides simple sharing and device install instructi
   assert.match(ui.main.innerHTML, /moyashimisosoup\.github\.io\/shortcut-cat/);
   assert.match(ui.main.innerHTML, /ホーム画面に追加/);
 });
+
+test("tree shows connecting tiers rather than an unstructured card grid", () => {
+  const view = startApp();
+  view.navigate("tree");
+  assert.match(view.main.innerHTML, /tree-layers/);
+  assert.match(view.main.innerHTML, /tree-connector/);
+  assert.match(view.main.innerHTML, /tier-2/);
+  assert.match(view.main.innerHTML, /順番は自由/);
+});
+test("onboarding includes local-only progress backup and import", () => {
+  const view = startApp();
+  view.navigate("guide");
+  assert.match(view.main.innerHTML, /data-export/);
+  assert.match(view.main.innerHTML, /id="import-file"/);
+  assert.match(view.main.innerHTML, /現在の学習記録は置き換えられます/);
+});

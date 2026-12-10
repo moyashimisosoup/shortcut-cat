@@ -73,3 +73,25 @@ test("suggestion favors least practiced shortcuts and excludes current", () => {
   const next = core.chooseNext([core.BY_ID.copy, core.BY_ID.paste], p, "copy");
   assert.equal(next.id, "paste");
 });
+
+test("self-check learning advances across separate days without fake key success", () => {
+  let progress = core.initialProgress();
+  for (const day of ["2026-12-09", "2026-12-10", "2026-12-10"]) {
+    progress = core.record(progress, "close-tab", "manual", day);
+  }
+  assert.equal(progress.items["close-tab"].correct, 0);
+  assert.equal(progress.items["close-tab"].manual, 3);
+  assert.deepEqual(progress.items["close-tab"].manualDays, ["2026-12-09", "2026-12-10"]);
+  assert.equal(core.level(progress, "close-tab"), 2);
+  for (const day of ["2026-12-10", "2026-12-11"]) {
+    progress = core.record(progress, "close-tab", "manual", day);
+  }
+  assert.equal(core.level(progress, "close-tab"), 3);
+  assert.equal(progress.items["close-tab"].correct, 0);
+});
+test("legacy progress without manual-day tracking remains readable", () => {
+  const previous = { version: 1, items: { "copy": { attempts: 4, correct: 3, streak: 3, manual: 1, days: ["2026-12-08"] } } };
+  const clean = core.safeProgress(previous);
+  assert.deepEqual(clean.items.copy.manualDays, []);
+  assert.equal(core.level(clean, "copy"), 2);
+});

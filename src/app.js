@@ -44,6 +44,11 @@
     try { localStorage.setItem(STORAGE, JSON.stringify(state.progress)); }
     catch { flash("この端末では学習履歴を保存できません。"); }
   }
+  function localDay() {
+    const date = new Date();
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" +
+      String(date.getDate()).padStart(2, "0");
+  }
   function progressFor(item) { return level(state.progress, item.id); }
   function statistics() {
     const counts = [0, 0, 0, 0];
@@ -68,8 +73,12 @@
   }
   function status(item) {
     const x = progressFor(item);
+    const stat = state.progress.items[item.id];
+    const selfVerified = x >= 2 && stat && stat.manual >= 3 &&
+      !(stat.correct >= 3) && stat.manualDays && stat.manualDays.length >= 2;
+    const label = selfVerified ? (x === 3 ? "自己確認で熟達" : "自己確認で習得") : levels[x];
     return '<span class="badge ' + (x >= 2 ? "done" : x === 1 ? "mid" : "") + '">' +
-      (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + levels[x] + "</span>";
+      (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + label + "</span>";
   }
   function catSvg(extraClass = "") {
     return '<svg class="' + extraClass + '" viewBox="0 0 88 92" role="img" aria-label="小さなネコ">' +
@@ -115,21 +124,40 @@
     const items = SHORTCUTS.filter(x => x.category === cat.id);
     const selected = BY_ID[state.selected]?.category === cat.id ? BY_ID[state.selected] : items[0];
     const index = items.indexOf(selected);
-    return heading("学びの地図", "関連するショートカットを、枝をたどるように身につけましょう。好きな項目から始められます。", "SKILL TREE") +
+    const learned = items.filter(x => progressFor(x) >= 2).length;
+    const stages = [
+      { name: "まず覚える", nodes: items.slice(0, 1) },
+      { name: "使い方を広げる", nodes: items.slice(1, 3) },
+      { name: "さらに身につける", nodes: items.slice(3, 6) }
+    ];
+    const stagesHtml = stages.map((stage, tierIndex) =>
+      '<div class="skill-tier tier-' + tierIndex + '"><div class="skill-tier-label"><span>' +
+      String(tierIndex + 1).padStart(2, "0") + '</span> ' + stage.name + '</div>' +
+      '<div class="skill-tier-nodes">' + stage.nodes.map(item => {
+        const i = items.indexOf(item);
+        return '<button class="skill-card skill-tree-node ' +
+          (selected.id === item.id ? "selected " : "") + (progressFor(item) >= 2 ? "mastered" : "") +
+          '" data-node="' + item.id + '" aria-pressed="' + (selected.id === item.id) + '">' +
+          '<span class="skill-number">SKILL ' + String(i + 1).padStart(2, "0") +
+          '</span><strong>' + item.title + '</strong>' + status(item) + '</button>';
+      }).join("") + '</div></div>'
+    ).join('<div class="tree-connector" aria-hidden="true"><span></span></div>');
+    return heading("学びの地図", "つながりをたどりながらショートカットを覚えます。順番は自由で、どの項目からでも練習できます。", "SKILL TREE") +
       '<div class="layout-aside"><aside class="side-menu" aria-label="スキルの分野">' +
       CATEGORIES.map(c => '<button class="side-btn ' + (c.id === cat.id ? "active" : "") +
         '" data-category="' + c.id + '">' + c.icon + "　" + c.label + "</button>").join("") + '</aside><section>' +
-      '<div class="section-heading" style="margin-top:0"><div><h2>' + cat.label + '</h2><p>' + cat.description + '</p></div>' +
-      '<span class="badge">' + items.filter(x => progressFor(x) >= 2).length + ' / ' + items.length + ' 習得</span></div>' +
-      '<div class="skill-grid" aria-label="' + cat.label + 'のショートカット">' + items.map((item, i) =>
-        '<button class="skill-card ' + (selected.id === item.id ? "selected" : "") + '" data-node="' + item.id +
-        '" aria-pressed="' + (selected.id === item.id) + '"><span class="skill-number">STEP ' + String(i + 1).padStart(2, "0") +
-        '</span><strong>' + item.title + '</strong>' + status(item) + '</button>').join("") + '</div>' +
-      '<section class="panel skill-detail" aria-label="選択中のスキル"><div class="detail-head"><div><div class="overline">STEP ' +
+      '<div class="section-heading" style="margin-top:0"><div><h2>' + cat.label + '</h2><p>' + cat.description +
+      '</p></div><span class="badge">' + learned + ' / ' + items.length + ' 習得</span></div>' +
+      '<div class="progress-track" role="progressbar" aria-valuenow="' + learned + '" aria-valuemin="0" aria-valuemax="' +
+      items.length + '" aria-label="' + cat.label + 'の習得数"><span style="width:' +
+      Math.round(learned / items.length * 100) + '%"></span></div>' +
+      '<div class="tree-layers" aria-label="' + cat.label + 'のスキルツリー">' + stagesHtml + '</div>' +
+      '<p class="tree-caption">線はおすすめの学習順を表しています。前のスキルが未習得でも自由に選べます。</p>' +
+      '<section class="panel skill-detail" aria-label="選択中のスキル"><div class="detail-head"><div><div class="overline">SKILL ' +
       String(index + 1).padStart(2, "0") + '</div><h2>' + selected.title + '</h2></div>' + status(selected) + "</div><p>" +
       selected.description + '</p><div class="detail-keys">' + keycaps(keysFor(selected)) + '</div><p class="notice">' +
-      (selected.auto ? "この操作はキー入力で練習できます。ブラウザによって捕捉されない場合は自己確認もできます。" :
-        "OSやブラウザが優先する可能性があるため、この操作はキーを見ながら自己確認します。") +
+      (selected.auto ? "実キー入力で練習できます。ブラウザがキーを受け取れない場合は自己確認へ切り替えられます。" :
+        "OSが優先する操作です。答えを見て自己確認し、日を分けて復習すると習得度が上がります。") +
       '</p><button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
   }
   function renderPractice() {
@@ -182,7 +210,7 @@
       '<div class="progress-track"><span style="width:' + (state.gameStep / 5 * 100) + '%"></span></div>' +
       '<div class="cat-stage" aria-label="ネコの進行状況 ' + state.gameStep + ' / 5">' +
       '<span class="cat-stage-label">CAT / 01</span><div class="cat-ground"></div>' +
-      '<div class="cat-sprite' + moving + '" style="left:' + (8 + state.gameStep * 14) + '%">' + catSvg() + '</div>' +
+      '<div class="cat-sprite' + moving + '" style="left:' + Math.min(8 + state.gameStep * 12, 68) + '%">' + catSvg() + '</div>' +
       (complete ? "" : '<div class="cat-obstacle" aria-hidden="true"></div>') +
       '<div class="cat-flag" aria-hidden="true"></div></div>' +
       (complete ?
@@ -220,7 +248,14 @@
       '<div><strong>Mac</strong><p>Chrome / Edgeなどの「アプリをインストール」、または対応するSafariの「Dockに追加」を選びます。</p></div>' +
       '<div><strong>iPhone / iPad</strong><p>Safariでページを開き、共有メニュー →「ホーム画面に追加」。物理キーボードがない場合は「自分で確認」で練習できます。</p></div>' +
       '</div></section>' +
-      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。</p>';
+      '<section class="panel guide-backup" aria-label="学習履歴のバックアップ">' +
+      '<div><div class="overline">PERSONAL PROGRESS</div><h3>学習記録を持ち運ぶ</h3>' +
+      '<p>記録はこの端末だけに保存されます。別端末へ移す場合はバックアップファイルを使えます。</p></div>' +
+      '<button type="button" class="btn secondary" data-export>学習記録を保存（JSON）</button>' +
+      '<label class="backup-import-label" for="import-file">バックアップを読み込む（現在の学習記録は置き換えられます）</label>' +
+      '<input type="file" id="import-file" accept=".json,application/json">' +
+      '</section>' +
+      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。バックアップファイルはご自身で管理してください。</p>';
   }
   async function shareLink() {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -246,6 +281,55 @@
         if (state.view === "guide") render();
       }).catch(() => { if (state.view === "guide") render(); });
     } catch { flash("ブラウザのメニューから追加してください。"); render(); }
+  }
+  function exportProgress() {
+    if (typeof Blob === "undefined" || typeof URL === "undefined" ||
+        !URL.createObjectURL || !document.createElement) {
+      flash("この環境ではファイル出力に対応していません。");
+      return;
+    }
+    const payload = {
+      app: "shortcut-cat",
+      version: 1,
+      exportedAt: localDay(),
+      os: state.os,
+      progress: state.progress
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "shortcut-cat-backup-" + localDay() + ".json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flash("学習記録を保存しました。");
+  }
+  async function importProgress(file) {
+    if (!file) return;
+    if (file.size > 250000) {
+      flash("ファイルが大きすぎます。別のバックアップを選んでください。");
+      return;
+    }
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!payload || payload.app !== "shortcut-cat" || payload.version !== 1 ||
+          !payload.progress || payload.progress.version !== 1 ||
+          typeof payload.progress.items !== "object" || payload.progress.items === null) {
+        throw new Error("invalid backup file");
+      }
+      if (!window.confirm("現在の学習記録をバックアップの内容に置き換えますか？")) return;
+      state.progress = safeProgress(payload.progress);
+      if (payload.os === "mac" || payload.os === "win") {
+        state.os = payload.os;
+        osSelect.value = state.os;
+        try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
+      }
+      persist();
+      render();
+      flash("学習記録を読み込みました。");
+    } catch { flash("正しいShortcut Catのバックアップファイルを選んでください。"); }
   }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
@@ -287,7 +371,7 @@
   }
   function recordPractice(kind) {
     if (state.done) return;
-    state.progress = record(state.progress, state.question, kind, new Date().toISOString());
+    state.progress = record(state.progress, state.question, kind, localDay());
     persist();
     if (kind === "wrong") {
       state.feedback = "惜しい！ 違うキーです。もう一度試してみましょう。";
@@ -303,7 +387,7 @@
   }
   function gameAdvance(isAuto) {
     if (state.gameStep >= 5) return;
-    state.progress = record(state.progress, state.gameQuestion, isAuto ? "correct" : "manual", new Date().toISOString());
+    state.progress = record(state.progress, state.gameQuestion, isAuto ? "correct" : "manual", localDay());
     persist();
     state.gameStep++;
     state.gameJump = true;
@@ -322,6 +406,7 @@
     if (!btn) return;
     if (btn.dataset.view) setView(btn.dataset.view);
     else if (btn.hasAttribute("data-share")) shareLink();
+    else if (btn.hasAttribute("data-export")) exportProgress();
     else if (btn.hasAttribute("data-install")) requestInstall();
     else if (btn.dataset.category) {
       state.category = btn.dataset.category;
@@ -358,6 +443,9 @@
   state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
       render();
     }
+  });
+  main.addEventListener("change", event => {
+    if (event.target.id === "import-file") importProgress(event.target.files?.[0]);
   });
   main.addEventListener("input", event => {
     if (event.target.id !== "shortcut-search") return;

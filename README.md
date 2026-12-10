@@ -2,9 +2,9 @@
 
 Windows / Macのショートカットキーを、**スキルツリー・実キー入力・復習**で学ぶ、軽量なモノクロWebアプリです。ネコのゲームは任意で、普段の学習が主役です。
 
-## 共有版（PWA）v0.2
+## 共有版（PWA）v0.3
 
-**一般向けの最短手順：** GitHub Pages公開完了後は、下記リンクをそのまま渡せばインストールなしで使えます。
+**一般向けの最短手順：** GitHub Pagesの公開に成功しました。、下記リンクをそのまま渡せばインストールなしで使えます。
 
 https://moyashimisosoup.github.io/shortcut-cat/
 
@@ -31,7 +31,7 @@ https://moyashimisosoup.github.io/shortcut-cat/
 
 ## 試し方（ローカルサーバー不要）
 
-Web公開が有効な場合は共有URLにアクセスしてください。オフラインで試したい場合は、このリポジトリをZIPダウンロードして展開し、`index.html` をブラウザで開けます。CSSとJavaScriptを外部CDNなしで読み込みます。ブラウザによっては `file://` で学習履歴の保存に制約があります。
+Web公開URLにアクセスしてください。オフラインで試したい場合は、このリポジトリをZIPダウンロードして展開し、`index.html` をブラウザで開けます。CSSとJavaScriptを外部CDNなしで読み込みます。ブラウザによっては `file://` で学習履歴の保存に制約があります。
 
 必要に応じて `python -m http.server 8000` などのHTTPサーバーでも開けますが、**ローカル環境構築は必須ではありません**。
 
@@ -48,3 +48,9 @@ Web公開が有効な場合は共有URLにアクセスしてください。オ�
 - [App Factory申請 Issue #21](https://github.com/moyashimisosoup/app-factory/issues/21)
 
 次の課題はWindows/macOSの実機入力検収、ネコの動き・学習UIの使用感改善、データの精度確認です。
+## v0.3 改善（2026-12-10）
+- 段階的な枝と連結線を持つスキルツリー。習得の順番は自由です。
+- 自動取得できない操作も別日で反復した自己確認として習得度を育てられます。実キー正解とは別に表示。
+- ネコの画面内移動位置と日付判定を改善。
+- 学習記録のJSONバックアップと確認付き復元を追加（外部送信なし）。
+- [Pagesの再実行成功](https://github.com/moyashimisosoup/shortcut-cat/actions/runs/48519773889)と公開HTML・manifest取得を確認。実機入力・PWA導入の検収は別途必要です。
