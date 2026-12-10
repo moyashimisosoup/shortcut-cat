@@ -114,3 +114,11 @@ test("OS switch updates the displayed shortcut", () => {
   ui.click({ hint: "practice" });
   assert.match(ui.main.innerHTML, /⌘/);
 });
+
+test("getting started guide provides simple sharing and device install instructions", () => {
+  const ui = startApp();
+  ui.navigate("guide");
+  assert.match(ui.main.innerHTML, /使い方・インストール/);
+  assert.match(ui.main.innerHTML, /moyashimisosoup\.github\.io\/shortcut-cat/);
+  assert.match(ui.main.innerHTML, /ホーム画面に追加/);
+});

@@ -1,0 +1,36 @@
+name: Shortcut Cat web release (GitHub Pages)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: shortcut-cat-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage only public web app files
+        run: |
+          mkdir -p _site/src _site/icons
+          cp index.html styles.css app.webmanifest sw.js _site/
+          cp src/shortcuts.js src/app.js _site/src/
+          cp icons/icon-192.png icons/icon-512.png _site/icons/
+          test -s _site/index.html
+          test -s _site/icons/icon-512.png
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

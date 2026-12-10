@@ -4,6 +4,8 @@
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
   const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, initialProgress, safeProgress, record, level, chooseNext } = core;
   const STORAGE = "shortcut-cat-v1";
+  const SHARE_URL = "https://moyashimisosoup.github.io/shortcut-cat/";
+  let installEvent = null;
   const OS_STORAGE = "shortcut-cat-os";
   const main = document.getElementById("app-content");
   const osSelect = document.getElementById("os-switch");
@@ -11,7 +13,7 @@
   const levels = ["未学習", "練習中", "習得", "熟達"];
   const state = {
     os: readOS(),
-    view: ["home", "tree", "practice", "library", "game"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
+    view: ["home", "tree", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
     progress: readProgress(),
     category: "basic",
     selected: "copy",
@@ -87,7 +89,7 @@
     return '<section class="hero"><div class="hero-main"><div>' +
       '<div class="overline">ONE SHORTCUT AT A TIME</div><h1>ショートカットを、<br>指で覚える。</h1>' +
       '<p>WindowsもMacも。操作を知り、実際に押して、少しずつ身につける。今日もネコと一緒に一歩ずつ。</p>' +
-      '</div><button class="btn" data-go-practice="' + escapeHtml(chooseNext(SHORTCUTS, state.progress)?.id || "copy") + '">今日の練習をはじめる　→</button></div>' +
+      '</div><button class="btn" data-go-practice="' + escapeHtml(chooseNext(SHORTCUTS, state.progress)?.id || "copy") + '">今日の練習をはじめる　→</button> <button class="btn secondary" data-view="guide">初めての方はこちら</button></div>' +
       '<div class="hero-side"><div><div class="overline">MEET THE CAT</div><h2>静かに、ちょこちょこ。</h2>' +
       '<p>練習の合間に、ネコが小さく走るゲームもあります。</p></div>' +
       catSvg("hero-cat") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
@@ -198,6 +200,53 @@
       '<button class="text-link" data-view="practice">通常練習に戻る</button></div></section>' +
       '<p class="notice" style="max-width:760px;margin:16px auto">ゲームの自動判定には、ブラウザで取得しやすい基本操作のみを使用します。端末やブラウザで取得できない場合は自己確認で進めます。</p>';
   }
+  function renderGuide() {
+    return heading("使い方・インストール", "まずはURLを開くだけ。使いやすくなったら、ホーム画面に追加してお使いください。", "GET STARTED") +
+      '<section class="panel guide-intro"><div><div class="overline">SHARE SHORTCUT CAT</div><h2>リンクを送って、すぐに始める。</h2>' +
+      '<p>受け取った人は登録もダウンロードも不要です。学習記録はそれぞれの端末に保存されます。</p></div>' +
+      '<div class="guide-share"><label for="share-url" class="sr-only">共有URL</label>' +
+      '<input id="share-url" type="text" readonly value="' + SHARE_URL + '" aria-label="共有URL">' +
+      '<button class="btn" data-share>リンクを共有する</button></div></section>' +
+      '<div class="section-heading"><h2>はじめの3ステップ</h2></div>' +
+      '<div class="grid guide-grid">' +
+      '<div class="panel"><div class="overline">STEP 01</div><h3>学ぶOSを選ぶ</h3><p>上部のWindows / Mac切替で、学びたいOSを選びます。</p></div>' +
+      '<div class="panel"><div class="overline">STEP 02</div><h3>キーを押して覚える</h3><p>「今日の練習」を選びます。ブラウザがキーを検知しない場合は、答えを見て自己確認できます。</p></div>' +
+      '<div class="panel"><div class="overline">STEP 03</div><h3>習熟度を育てる</h3><p>スキルツリーで身につけた操作を確認。気分転換には無音のCAT RUNもどうぞ。</p></div>' +
+      '</div><div class="section-heading"><h2>端末に追加する</h2></div>' +
+      '<section class="panel guide-install"><div><div class="overline">OPTIONAL INSTALL</div><h3>アプリとして使う</h3><p>インストールしなくても学習できます。対応ブラウザではホーム画面やデスクトップに追加できます。</p></div>' +
+      (installEvent ? '<button class="btn" data-install>この端末にインストール</button>' : '') +
+      '<div class="guide-devices">' +
+      '<div><strong>Windows</strong><p>Chrome / Edgeで開き、アドレスバーやメニューの「アプリをインストール」を選びます。表示されない場合はブラウザの「ショートカットを作成」などをご利用ください。</p></div>' +
+      '<div><strong>Mac</strong><p>Chrome / Edgeなどの「アプリをインストール」、または対応するSafariの「Dockに追加」を選びます。</p></div>' +
+      '<div><strong>iPhone / iPad</strong><p>Safariでページを開き、共有メニュー →「ホーム画面に追加」。物理キーボードがない場合は「自分で確認」で練習できます。</p></div>' +
+      '</div></section>' +
+      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。</p>';
+  }
+  async function shareLink() {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try { await navigator.share({ title: "Shortcut Cat", text: "ショートカットを、指で覚える。", url: SHARE_URL }); return; }
+      catch (error) { if (error && error.name === "AbortError") return; }
+    }
+    if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(SHARE_URL); flash("リンクをコピーしました。"); return; }
+      catch {}
+    }
+    const input = document.getElementById("share-url");
+    if (input && input.select) input.select();
+    flash("URLを選択しました。コピーして共有してください。");
+  }
+  function requestInstall() {
+    const event = installEvent;
+    if (!event) return;
+    installEvent = null;
+    try {
+      event.prompt();
+      Promise.resolve(event.userChoice).then(choice => {
+        if (choice && choice.outcome === "accepted") flash("インストールを受け付けました。");
+        if (state.view === "guide") render();
+      }).catch(() => { if (state.view === "guide") render(); });
+    } catch { flash("ブラウザのメニューから追加してください。"); render(); }
+  }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
       btn.classList.toggle("active", btn.dataset.view === state.view);
@@ -209,12 +258,13 @@
       tree: renderTree,
       practice: renderPractice,
       library: renderLibrary,
-      game: renderGame
+      game: renderGame,
+      guide: renderGuide
     })[state.view]();
     if (state.view === "practice") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
-    if (!["home", "tree", "practice", "library", "game"].includes(view)) return;
+    if (!["home", "tree", "practice", "library", "game", "guide"].includes(view)) return;
     state.view = view;
     history.replaceState(null, "", "#" + view);
     render();
@@ -271,6 +321,8 @@
     const btn = event.target.closest("button");
     if (!btn) return;
     if (btn.dataset.view) setView(btn.dataset.view);
+    else if (btn.hasAttribute("data-share")) shareLink();
+    else if (btn.hasAttribute("data-install")) requestInstall();
     else if (btn.dataset.category) {
       state.category = btn.dataset.category;
       state.selected = SHORTCUTS.find(x => x.category === state.category)?.id || "copy";
@@ -288,7 +340,22 @@
       state.gameStep = 0;
       state.gameHint = false;
       state.gameFeedback = "";
-      state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+      window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    installEvent = event;
+    if (state.view === "guide") render();
+  });
+  window.addEventListener("appinstalled", () => {
+    installEvent = null;
+    flash("Shortcut Catを追加しました。");
+    if (state.view === "guide") render();
+  });
+  if (typeof navigator !== "undefined" && navigator.serviceWorker && location.protocol === "https:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
       render();
     }
   });
@@ -311,7 +378,7 @@
   });
   window.addEventListener("hashchange", () => {
     const view = location.hash.slice(1);
-    if (["home", "tree", "practice", "library", "game"].includes(view)) setView(view);
+    if (["home", "tree", "practice", "library", "game", "guide"].includes(view)) setView(view);
   });
   osSelect.addEventListener("change", () => {
     state.os = osSelect.value === "mac" ? "mac" : "win";
