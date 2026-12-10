@@ -6,6 +6,11 @@
   <meta name="theme-color" content="#f7f7f4">
   <meta name="description" content="WindowsとMacのショートカットを、スキルツリーと小さなネコの練習ゲームで覚えよう。">
   <title>Shortcut Cat | ショートカットを、指で覚える。</title>
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Shortcut Cat">
   <link rel="stylesheet" href="./styles.css">
   <script src="./src/shortcuts.js" defer></script>
   <script src="./src/app.js" defer></script>
@@ -33,6 +38,7 @@
       <button type="button" class="nav-btn" data-view="practice">キー練習</button>
       <button type="button" class="nav-btn" data-view="library">ショートカット辞典</button>
       <button type="button" class="nav-btn" data-view="game">CAT RUN <span aria-hidden="true">↗</span></button>
+      <button type="button" class="nav-btn" data-view="guide">使い方・インストール</button>
     </nav>
     <main id="app-content" tabindex="-1">
       <section class="loading"><h1>Shortcut Cat</h1><p>学習画面を読み込んでいます。</p></section>
