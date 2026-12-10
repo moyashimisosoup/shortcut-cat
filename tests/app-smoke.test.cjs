@@ -7,9 +7,9 @@ const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
-function startApp() {
+function startApp(chosen = true, hash = "#home") {
   const handlers = {};
-  const storage = new Map();
+  const storage = new Map(chosen ? [["shortcut-cat-os","win"]] : []);
   const navButtons = ["home", "tree", "practice", "library", "game"].map(view => ({
     dataset: { view },
     classList: { toggle() {} },
@@ -22,7 +22,7 @@ function startApp() {
   };
   const osSelect = { value: "win", addEventListener: (name, fn) => { handlers["os:" + name] = fn; } };
   const toast = { textContent: "", classList: { add() {}, remove() {} } };
-  const location = { hash: "#home" };
+  const location = { hash };
   const context = {
     window: {
       ShortcutCatCore: core,
@@ -54,13 +54,13 @@ function startApp() {
   vm.runInNewContext(script, context);
   const click = dataset => handlers["main:click"]({ target: { closest: () => ({ dataset, hasAttribute: name => name === "data-game-restart" && "gameRestart" in dataset }) } });
   const navigate = view => handlers["nav:click"]({ target: { closest: () => ({ dataset: { view } }) } });
-  const key = key => {
+  const key = (key, extras = {}) => {
     let prevented = false;
     handlers["document:keydown"]({
       key, code: "Key" + key.toUpperCase(), ctrlKey: true, metaKey: false,
       shiftKey: false, altKey: false, repeat: false, isComposing: false,
       target: { tagName: "DIV", isContentEditable: false },
-      preventDefault() { prevented = true; }
+      preventDefault() { prevented = true; }, ...extras
     });
     return prevented;
   };
@@ -161,12 +161,47 @@ test("pause stops physical input", () => {
   assert.equal(ui.key("c"),false);
 });
 
-test("home and practice use raster GIFs with reduced-motion PNG fallback",()=>{
+test("home and practice use C08 sprite with static PNG fallback",()=>{
   const ui=startApp();
-  assert.match(ui.main.innerHTML,/cat-idle.gif/);
-  assert.match(ui.main.innerHTML,/cat-still.png/);
+  assert.match(ui.main.innerHTML,/c08-idle/);
+  assert.match(ui.main.innerHTML,/cat-c08.png/);
   ui.click({goPractice:"copy"});
   assert.match(ui.main.innerHTML,/practice-cat/);
   ui.key("c");
-  assert.match(ui.main.innerHTML,/cat-happy.gif/);
+  assert.match(ui.main.innerHTML,/c08-happy/);
+});
+
+test("first visit asks for OS and preserves direct practice route",()=>{
+  const ui=startApp(false,"#practice");
+  assert.match(ui.main.innerHTML,/どちらを学びますか/);
+  ui.click({osChoice:"mac"});
+  assert.equal(ui.storage.get("shortcut-cat-os"),"mac");
+  assert.match(ui.main.innerHTML,/キー練習/);
+  ui.click({hint:"practice"});
+  assert.match(ui.main.innerHTML,/⌘/);
+});
+test("Enter advances only after an answer and does not repeat",()=>{
+  const ui=startApp();
+  ui.click({goPractice:"copy"});
+  assert.equal(ui.key("Enter",{ctrlKey:false}),false);
+  assert.equal(ui.key("c"),true);
+  assert.match(ui.main.innerHTML,/Enter ↵/);
+  assert.equal(ui.key("Enter",{ctrlKey:false,repeat:true}),false);
+  assert.equal(ui.key("Enter",{ctrlKey:false}),true);
+  assert.doesNotMatch(ui.main.innerHTML,/正解！/);
+  assert.equal(ui.key("Enter",{ctrlKey:false}),false);
+});
+test("virtual answer controls include modifiers, all letters and special keys",()=>{
+  const ui=startApp();ui.click({goPractice:"new-tab"});
+  assert.match(ui.main.innerHTML,/修飾キー/);
+  assert.match(ui.main.innerHTML,/data-vkey="T"/);
+  assert.match(ui.main.innerHTML,/data-vkey="Enter"/);
+  assert.match(ui.main.innerHTML,/data-vsubmit="true" disabled/);
+  ui.click({vkey:"Ctrl"});ui.click({vkey:"T"});
+  assert.doesNotMatch(ui.main.innerHTML,/data-vsubmit="true" disabled/);
+});
+test("answer triggers a visible one-shot motion class",()=>{
+  const ui=startApp();ui.click({goPractice:"copy"});
+  ui.key("x");assert.match(ui.main.innerHTML,/motion-confused/);
+  ui.key("c");assert.match(ui.main.innerHTML,/motion-happy/);
 });

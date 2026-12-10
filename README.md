@@ -2,9 +2,9 @@
 
 Windows / Macのショートカットキーを、**スキルツリー・実キー入力・復習**で学ぶ、軽量なモノクロWebアプリです。ネコのゲームは任意で、普段の学習が主役です。
 
-## 共有版（PWA）v0.3
+## 共有版（PWA）v0.4
 
-**一般向けの最短手順：** GitHub Pagesの公開に成功しました。、下記リンクをそのまま渡せばインストールなしで使えます。
+**一般向けの最短手順：** GitHub Pagesの公開に成功しました。下記リンクをそのまま渡せばインストールなしで使えます。
 
 https://moyashimisosoup.github.io/shortcut-cat/
 
@@ -44,6 +44,8 @@ Web公開URLにアクセスしてください。オフラインで試したい�
 ## 開発資料
 
 - [開発ロードマップ](docs/ROADMAP.md)
+- [猫デザイン10案・比較仕様](docs/CAT_DESIGN_OPTIONS.md)
+- [v0.5 実装計画・受入基準](docs/V05_IMPLEMENTATION_PLAN.md)
 - [開発ルール](AGENTS.md)
 - [App Factory申請 Issue #21](https://github.com/moyashimisosoup/app-factory/issues/21)
 
@@ -59,3 +61,6 @@ Web公開URLにアクセスしてください。オフラインで試したい�
 - 猫素材を独自の48px・4階調のPNG/GIFへ更新（10動作、計106フレーム）。左上・ホーム・練習・CAT RUNでSVGを廃止。動きを減らす設定では静止画。
 - Ctrl+Y / Command+Shift+Z の判定修正。予約キーは仮想キーボードで回答、対応ブラウザでは明示操作で全画面捕捉を試行できます。実キーをすべて封じられるわけではありません。
 - 実機での予約キー抑止・解除・アニメーションの確認が必要です。
+
+## v0.5試作・関連構想
+C08を採用原画に確定。操作改善とC08はPR #6で検証。[独立ドット操作エンジン構想](docs/PIXEL_PUPPET_CONCEPT.md)は検討段階。
