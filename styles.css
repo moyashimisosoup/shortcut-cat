@@ -40,10 +40,10 @@
 @media(max-width:600px){
   .tree-layers{padding:18px 8px}
   .skill-tier-nodes{gap:6px}
-  .skill-tier-nodes .skill-card{padding:9px 7px;min-height:109px}
+  .skill-tier-nodes .skill-card{padding:9px 5px;min-height:109px;min-width:0;overflow-wrap:anywhere}
   .skill-tier-nodes .skill-number{font-size:.62rem}
   .skill-tier-nodes .skill-card strong{font-size:.8rem;line-height:1.4}
-  .skill-tier-nodes .badge{font-size:.64rem;padding:2px 5px;white-space:normal}
+  .skill-tier-nodes .badge{font-size:.62rem;padding:2px 4px;white-space:normal;max-width:100%;line-height:1.4;overflow-wrap:anywhere;word-break:break-word}
   .tree-connector{height:37px}
 }
 @media(prefers-reduced-motion:reduce){.skill-tier-nodes .skill-card{transition:none}}
