@@ -138,3 +138,35 @@ test("onboarding includes local-only progress backup and import", () => {
   assert.match(view.main.innerHTML, /id="import-file"/);
   assert.match(view.main.innerHTML, /現在の学習記録は置き換えられます/);
 });
+
+test("reserved question renders virtual keyboard and records virtual answer", () => {
+  const ui=startApp();
+  ui.click({goPractice:"new-tab"});
+  assert.match(ui.main.innerHTML,/画面上のキーボード/);
+  ui.click({vkey:"Ctrl"}); ui.click({vkey:"T"}); ui.click({vsubmit:"true"});
+  const p=JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  assert.equal(p.items["new-tab"].virtual,1);
+  assert.equal(p.items["new-tab"].correct,0);
+});
+test("delivered browser accelerator is prevented during training but not home", () => {
+  const ui=startApp();
+  ui.click({goPractice:"copy"});
+  assert.equal(ui.key("t"),true);
+  ui.navigate("home");
+  assert.equal(ui.key("t"),false);
+});
+test("pause stops physical input", () => {
+  const ui=startApp();
+  ui.click({goPractice:"copy"}); ui.click({capture:"pause"});
+  assert.equal(ui.key("c"),false);
+});
+
+test("home and practice use raster GIFs with reduced-motion PNG fallback",()=>{
+  const ui=startApp();
+  assert.match(ui.main.innerHTML,/cat-idle.gif/);
+  assert.match(ui.main.innerHTML,/cat-still.png/);
+  ui.click({goPractice:"copy"});
+  assert.match(ui.main.innerHTML,/practice-cat/);
+  ui.key("c");
+  assert.match(ui.main.innerHTML,/cat-happy.gif/);
+});

@@ -95,3 +95,25 @@ test("legacy progress without manual-day tracking remains readable", () => {
   assert.deepEqual(clean.items.copy.manualDays, []);
   assert.equal(core.level(clean, "copy"), 2);
 });
+
+test("redo accepts Ctrl+Y and Mac Command+Shift+Z", () => {
+  const i=core.BY_ID.redo;
+  assert.ok(core.matchesShortcut({key:"y",code:"KeyY",ctrlKey:true},i,"win"));
+  assert.ok(core.matchesShortcut({key:"Z",code:"KeyZ",metaKey:true,shiftKey:true},i,"mac"));
+});
+test("browser shortcuts are virtual unless explicitly locked; OS shortcuts remain virtual", () => {
+  const i=core.BY_ID["new-tab"];
+  assert.equal(core.practiceMode(i,false),"virtual");
+  assert.equal(core.practiceMode(i,true),"physical");
+  assert.equal(core.practiceMode(core.BY_ID.lock,true),"virtual");
+  assert.equal(core.matchesShortcut({key:"t",ctrlKey:true},i,"win"),false);
+  assert.equal(core.matchesShortcut({key:"t",ctrlKey:true},i,"win",true),true);
+  assert.equal(core.matchesVirtual(["T","Ctrl"],i,"win"),true);
+  assert.equal(core.matchesVirtual(["Ctrl","Shift","T"],i,"win"),false);
+});
+test("virtual answers are recorded separately", () => {
+  const p=core.record(core.initialProgress(),"new-tab","virtual","2026-12-10");
+  assert.equal(p.items["new-tab"].virtual,1);
+  assert.equal(p.items["new-tab"].correct,0);
+  assert.equal(p.items["new-tab"].manual,0);
+});

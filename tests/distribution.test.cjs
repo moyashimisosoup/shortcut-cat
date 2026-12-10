@@ -66,3 +66,39 @@ test("mobile skill tree nodes allow labels to wrap without card overflow", () =>
   assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*max-width:100%/);
   assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*overflow-wrap:anywhere/);
 });
+
+test("cat raster assets: 48px PNGs and 106 correctly structured GIF frames", () => {
+  for(const name of ["still","logo"]){
+    const b=get("assets/cat-"+name+".png");
+    assert.equal(b.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+    assert.equal(b.readUInt32BE(16),48); assert.equal(b.readUInt32BE(20),48);
+  }
+  const counts={idle:12,blink:6,tail:12,walk:12,run:12,jump:12,happy:8,confused:8,groom:12,sleep:12};
+  let total=0;
+  for(const [name,n] of Object.entries(counts)){
+    const b=get("assets/cat-"+name+".gif");
+    assert.equal(b.subarray(0,6).toString(),"GIF89a");
+    assert.equal(b.readUInt16LE(6),48);assert.equal(b.readUInt16LE(8),48);
+    let i=13+3*(2**((b[10]&7)+1)),frames=0;
+    while(i<b.length){
+      const marker=b[i++];
+      if(marker===0x3b)break;
+      if(marker===0x21){i++;while(b[i])i+=1+b[i];i++;continue;}
+      assert.equal(marker,0x2c);
+      assert.equal(b.readUInt16LE(i+4),48); assert.equal(b.readUInt16LE(i+6),48);
+      assert.equal(b[i+8]&128,0);
+      i+=9; assert.equal(b[i++],3);
+      const bytes=[];
+      while(b[i]){let len=b[i++];bytes.push(...b.subarray(i,i+len));i+=len;}i++;
+      let pixels=0,ended=false;
+      for(const v of bytes){for(const code of [v&15,v>>4]){if(code===9){ended=true;break;}if(code!==8){assert.ok(code<=4);pixels++;}}if(ended)break;}
+      assert.equal(pixels,48*48);assert.ok(ended);
+      frames++;
+    }
+    assert.equal(frames,n);total+=frames;
+  }
+  assert.equal(total,106);
+  assert.ok(text("index.html").includes("assets/cat-logo.png"));
+  assert.ok(!text("index.html").includes('<svg viewBox="0 0 40 40" class="brand-cat"'));
+  assert.ok(text("sw.js").includes("./assets/cat-idle.gif"));
+});

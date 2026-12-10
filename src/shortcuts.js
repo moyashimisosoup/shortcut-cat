@@ -19,7 +19,7 @@
     ["paste","basic","貼り付ける","コピーした内容を貼り付けます。","Ctrl+V","⌘+V",1],
     ["cut","basic","切り取る","選択したものを切り取り、別の場所に移します。","Ctrl+X","⌘+X",1],
     ["undo","basic","元に戻す","直前の操作を取り消します。","Ctrl+Z","⌘+Z",1],
-    ["redo","basic","やり直す","取り消した操作をやり直します。","Ctrl+Y","⌘+Shift+Z",0],
+    ["redo","basic","やり直す","取り消した操作をやり直します。","Ctrl+Y","⌘+Shift+Z",1],
     ["select-all","basic","すべて選択","表示中の文章などをまとめて選択します。","Ctrl+A","⌘+A",1],
     ["bold","editing","太字にする","対応するエディターで太字を切り替えます。","Ctrl+B","⌘+B",1],
     ["italic","editing","斜体にする","対応するエディターで斜体を切り替えます。","Ctrl+I","⌘+I",0],
@@ -56,8 +56,20 @@
     const last = tokens[tokens.length - 1];
     return { modifiers: tokens.slice(0, -1).map(t => t.toLowerCase()), key: last };
   }
-  function matchesShortcut(event, item, os) {
-    if (!event || !item || !item.auto) return false;
+  const BROWSER_RESERVED = new Set(["new-tab","close-tab","restore-tab","next-tab","prev-tab","address","find","save","print","new-folder","new-file-window","italic","underline"]);
+  function practiceMode(item, locked = false) {
+    if (!item) return "virtual";
+    if (item.auto) return "physical";
+    return locked && BROWSER_RESERVED.has(item.id) ? "physical" : "virtual";
+  }
+  function matchesVirtual(selected, item, os) {
+    if (!item || !Array.isArray(selected)) return false;
+    const parts = (os === "mac" ? item.mac : item.win).split("+").map(x => x.toLowerCase());
+    const actual = selected.map(x => x.toLowerCase());
+    return parts.length === actual.length && parts.every(x => actual.includes(x)) && new Set(actual).size === actual.length;
+  }
+  function matchesShortcut(event, item, os, locked = false) {
+    if (!event || !item || practiceMode(item, locked) !== "physical") return false;
     const combo = parseCombo(os === "mac" ? item.mac : item.win);
     if (!combo) return false;
     const m = combo.modifiers;
@@ -84,6 +96,7 @@
         correct: Math.max(0, Math.min(100000, Number(stat.correct) || 0)),
         streak: Math.max(0, Math.min(1000, Number(stat.streak) || 0)),
         manual: Math.max(0, Math.min(100000, Number(stat.manual) || 0)),
+        virtual: Math.max(0, Math.min(100000, Number(stat.virtual) || 0)),
         days: Array.isArray(stat.days) ? stat.days.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : [],
         manualDays: Array.isArray(stat.manualDays) ? stat.manualDays.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : []
       };
@@ -91,9 +104,9 @@
     return { version: 1, items };
   }
   function record(progress, id, kind, date) {
-    if (!BY_ID[id] || !["correct","wrong","manual"].includes(kind)) return safeProgress(progress);
+    if (!BY_ID[id] || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
     const result = safeProgress(progress);
-    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, days: [], manualDays: [] };
+    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, virtual: 0, days: [], manualDays: [] };
     current.attempts += 1;
     if (kind === "correct") {
       current.correct += 1;
@@ -103,7 +116,8 @@
       current.days = current.days.slice(-15);
     } else if (kind === "wrong") current.streak = 0;
     else {
-      current.manual += 1;
+      if (kind === "virtual") current.virtual += 1;
+      else current.manual += 1;
       const day = String(date || "").slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.manualDays.includes(day)) current.manualDays.push(day);
       current.manualDays = current.manualDays.slice(-15);
@@ -116,8 +130,8 @@
     if (!stat || !stat.attempts) return 0;
     if (stat.correct >= 5 && stat.streak >= 3 && stat.days && stat.days.length >= 2) return 3;
     // Manual reviews can also progress, but require multiple separate days. UI marks them as self-checked.
-    if (stat.manual >= 5 && stat.manualDays && stat.manualDays.length >= 3) return 3;
-    if (stat.correct >= 3 || (stat.manual >= 3 && stat.manualDays && stat.manualDays.length >= 2)) return 2;
+    if ((stat.manual + (stat.virtual || 0)) >= 5 && stat.manualDays && stat.manualDays.length >= 3) return 3;
+    if (stat.correct >= 3 || ((stat.manual + (stat.virtual || 0)) >= 3 && stat.manualDays && stat.manualDays.length >= 2)) return 2;
     return 1;
   }
   function chooseNext(items, progress, excludeId) {
@@ -131,5 +145,5 @@
       return ca - cb;
     })[0];
   }
-  return { CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, initialProgress, safeProgress, record, level, chooseNext };
+  return { CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });
