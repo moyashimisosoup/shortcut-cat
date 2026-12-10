@@ -180,7 +180,7 @@
       '<div class="progress-track"><span style="width:' + (state.gameStep / 5 * 100) + '%"></span></div>' +
       '<div class="cat-stage" aria-label="ネコの進行状況 ' + state.gameStep + ' / 5">' +
       '<span class="cat-stage-label">CAT / 01</span><div class="cat-ground"></div>' +
-      '<div class="cat-sprite' + moving + '" style="--steps:' + state.gameStep + '">' + catSvg() + '</div>' +
+      '<div class="cat-sprite' + moving + '" style="left:' + (8 + state.gameStep * 14) + '%">' + catSvg() + '</div>' +
       (complete ? "" : '<div class="cat-obstacle" aria-hidden="true"></div>') +
       '<div class="cat-flag" aria-hidden="true"></div></div>' +
       (complete ?
