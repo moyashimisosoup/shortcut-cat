@@ -12,7 +12,10 @@
   const toast = document.getElementById("toast");
   const levels = ["未学習", "練習中", "習得", "熟達"];
   const state = {
-    os: readOS(),
+    os: readOS() || "win",
+    osChosen: Boolean(readOS()),
+    catMotion: "",
+    catMotionToken: 0,
     view: ["home", "tree", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
     progress: readProgress(),
     category: "basic",
@@ -40,7 +43,35 @@
   osSelect.value = state.os;
 
   function readOS() {
-    try { return localStorage.getItem(OS_STORAGE) === "mac" ? "mac" : "win"; } catch { return "win"; }
+    try { const value = localStorage.getItem(OS_STORAGE); return ["win","mac"].includes(value) ? value : null; } catch { return null; }
+  }
+  function selectOS(os) {
+    if (!["win","mac"].includes(os)) return;
+    const changed = state.os !== os;
+    safeUnlock();
+    state.os = os; state.osChosen = true; osSelect.value = os;
+    state.captureEnabled = true; state.virtualKeys = [];
+    if (changed) { state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = ""; state.catMotion = ""; state.catMotionToken++; }
+    try { localStorage.setItem(OS_STORAGE, os); } catch {}
+    render();
+  }
+  function renderOSChoice() {
+    return '<section class="panel os-onboarding">' + catImage("onboard-cat","idle") +
+      '<div class="overline">WELCOME TO SHORTCUT CAT</div><h1>どちらを学びますか？</h1><p>学習したいOSを選んでください。あとでいつでも変更できます。</p>' +
+      '<div class="os-options"><button class="btn os-choice" data-os-choice="win"><strong>Windows</strong><span>Ctrl / Windows キー</span></button>' +
+      '<button class="btn secondary os-choice" data-os-choice="mac"><strong>Mac</strong><span>⌘ Command / Option キー</span></button></div></section>';
+  }
+  function playPracticeMotion(pose) {
+    state.catMotion = pose;
+    const token = ++state.catMotionToken;
+    window.setTimeout(() => {
+      if (token !== state.catMotionToken) return;
+      state.catMotion = "";
+      if (state.view === "practice") {
+        const cat = document.querySelector(".practice-cat");
+        if (cat) cat.outerHTML = catImage("practice-cat","idle");
+      }
+    }, 850);
   }
   function readProgress() {
     try { return safeProgress(JSON.parse(localStorage.getItem(STORAGE))); }
@@ -164,7 +195,7 @@
         "OSが優先する操作です。答えを見て自己確認し、日を分けて復習すると習得度が上がります。") +
       '</p><button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
   }
-  function activeTraining() { return ["practice", "game"].includes(state.view); }
+  function activeTraining() { return state.osChosen && ["practice", "game"].includes(state.view); }
   function lockAvailable() {
     return typeof navigator !== "undefined" && navigator.keyboard &&
       typeof navigator.keyboard.lock === "function" && document.documentElement &&
@@ -214,13 +245,21 @@
       '<p class="capture-note">通常練習ではブラウザの予約キーが発動することがあります。全画面捕捉を試すか、画面上のキーで回答してください。</p>';
   }
   function virtualKeyboard() {
-    const rows = [["Ctrl","Shift","Alt",state.os === "mac" ? "⌘" : "Win","Fn"],["Q","W","E","R","T","Y","U","I","O","P"],["A","S","D","F","G","H","J","K","L"],["Z","X","C","V","B","N","M"],["Tab","Space","Return","Delete","F2","F11","4","ArrowUp","ArrowDown"]];
-    return '<section class="virtual-board" aria-label="画面上のキーボード"><p>画面のキーを選び、判定を押してください。</p>' +
-      rows.map(row => '<div class="virtual-row">' + row.map(key => '<button type="button" class="virtual-key' +
-        (state.virtualKeys.includes(key) ? " selected" : "") + '" data-vkey="' + key +
-        '" aria-pressed="' + state.virtualKeys.includes(key) + '">' + key + '</button>').join("") + '</div>').join("") +
-      '<div class="virtual-answer"><span>' + (state.virtualKeys.length ? escapeHtml(state.virtualKeys.join(" + ")) : "キー未選択") +
-      '</span><button class="btn secondary small" data-vreset="true">消去</button><button class="btn small" data-vsubmit="true">判定</button></div></section>';
+    const groups = [
+      ["修飾キー",["Ctrl","Shift","Alt",state.os === "mac" ? "⌘" : "Win","Fn"]],
+      ["アルファベット","ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")],
+      ["数字・その他",["0","1","2","3","4","5","6","7","8","9","Tab","Space","Enter","Return","Delete","F2","F11","ArrowUp","ArrowDown"]]
+    ];
+    const labels = {Alt:state.os==="mac"?"Option":"Alt",ArrowUp:"↑",ArrowDown:"↓"};
+    const mods = groups[0][1];
+    return '<section class="virtual-board" aria-label="画面上のキーボード"><p>修飾キーとメインキーを選んでください。</p>' +
+      '<div class="virtual-answer"><span aria-live="polite">' + (state.virtualKeys.length ? escapeHtml(state.virtualKeys.join(" + ")) : "キー未選択") +
+      '</span><button class="btn secondary" data-vreset="true">消去</button><button class="btn" data-vsubmit="true"' +
+      (state.virtualKeys.some(k=>!mods.includes(k)) ? "" : " disabled") + '>判定</button></div>' +
+      groups.map(([label,keys],i) => '<div class="vkey-group"><h3>' + label + '</h3><div class="vkey-grid vkey-grid-' + i + '">' +
+        keys.map(key => '<button type="button" class="virtual-key' +
+          (state.virtualKeys.includes(key) ? " selected" : "") + '" data-vkey="' + key +
+          '" aria-pressed="' + state.virtualKeys.includes(key) + '">' + (labels[key] || key) + '</button>').join("") + '</div></div>').join("") + '</section>';
   }
   function submitVirtual() {
     if (state.view !== "practice" || state.done) return;
@@ -235,7 +274,7 @@
     return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
       '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
       '</span>' + status(item) + '</div><div class="training-center">' +
-      catImage("practice-cat", state.feedbackType === "success" ? "happy" : state.feedbackType === "error" ? "confused" : "idle") +
+      catImage("practice-cat" + (state.catMotion ? " motion-" + state.catMotion : ""), state.catMotion || "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
       '<div class="capture" id="key-capture" tabindex="0" role="note">' +
@@ -247,7 +286,7 @@
       '<div class="training-actions">' +
       (!hint ? '<button class="btn secondary" data-hint="practice">答えを見る</button>' : "") +
       (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
-      (state.done ? '<button class="btn" data-next="practice">次の問題へ →</button>' : "") +
+      (state.done ? '<button class="btn" data-next="practice">次の問題へ <kbd class="enter-hint">Enter ↵</kbd></button>' : "") +
       '</div><div class="training-bottom"><span class="overline">30 SKILLS · NO TIMER</span>' +
       '<button class="text-link" data-view="tree">スキルツリーへ戻る</button></div></section>' +
       '<p class="notice" style="max-width:760px;margin:16px auto">キー入力による正解と「自分で確認」は区別して端末に保存します。操作によってはブラウザ側でキーを受け取れません。</p>';
@@ -407,6 +446,7 @@
       if (btn.dataset.view === state.view) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
     }
+    if (!state.osChosen) { main.innerHTML = renderOSChoice(); return; }
     main.innerHTML = ({
       home: renderHome,
       tree: renderTree,
@@ -415,18 +455,22 @@
       game: renderGame,
       guide: renderGuide
     })[state.view]();
-    if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
+    if (state.view === "practice" && state.done) document.querySelector("[data-next]")?.focus({preventScroll:true});
+    else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
     if (!["home", "tree", "practice", "library", "game", "guide"].includes(view)) return;
-    if (view !== state.view && (!["practice", "game"].includes(view) || state.keyboardPending)) safeUnlock();
+    if (view !== state.view) {
+      safeUnlock(); state.captureEnabled = true;
+      state.catMotion = ""; state.catMotionToken++;
+    }
     state.virtualKeys = [];
     state.view = view;
     history.replaceState(null, "", "#" + view);
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  function startPractice(id) {
+  function startPractice(id, motion = false) {
     const item = BY_ID[id] || SHORTCUTS[0];
     state.virtualKeys = [];
     state.question = item.id;
@@ -435,12 +479,15 @@
     state.done = false;
     state.feedback = "";
     state.feedbackType = "";
+    state.catMotion = ""; state.catMotionToken++;
+    if (motion && state.view === "practice") playPracticeMotion("walk");
     setView("practice");
   }
   function nextPractice() {
+    if (!state.done) return;
     const candidates = SHORTCUTS.filter(item => item.category === state.practiceCategory);
     const next = chooseNext(candidates, state.progress, state.question) || SHORTCUTS[0];
-    startPractice(next.id);
+    startPractice(next.id, true);
   }
   function recordPractice(kind) {
     if (state.done) return;
@@ -456,6 +503,7 @@
         "自己確認を記録しました。次は実際の操作でも試してみましょう。";
       state.feedbackType = "success";
     }
+    playPracticeMotion(kind === "wrong" ? "confused" : "happy");
     render();
   }
   function gameAdvance(isAuto) {
@@ -479,6 +527,8 @@
   main.addEventListener("click", event => {
     const btn = event.target.closest("button");
     if (!btn) return;
+    if (btn.dataset.osChoice) { selectOS(btn.dataset.osChoice); return; }
+    if (!state.osChosen) return;
     if (btn.dataset.capture === "lock") startLock();
     else if (btn.dataset.capture === "stop" || btn.dataset.capture === "pause") {
       safeUnlock(); state.captureEnabled = btn.dataset.capture !== "pause"; state.virtualKeys = []; render();
@@ -488,6 +538,7 @@
       if (state.virtualKeys.includes(key)) state.virtualKeys = state.virtualKeys.filter(x => x !== key);
       else state.virtualKeys = mods.includes(key) ? [...state.virtualKeys,key] : [...state.virtualKeys.filter(x => mods.includes(x)),key];
       render();
+      document.querySelector('[data-vkey="' + key + '"]')?.focus({preventScroll:true});
     } else if (btn.dataset.vreset) { state.virtualKeys = []; render(); }
     else if (btn.dataset.vsubmit) submitVirtual();
     else if (btn.dataset.view) setView(btn.dataset.view);
@@ -511,22 +562,7 @@
       state.gameStep = 0;
       state.gameHint = false;
       state.gameFeedback = "";
-      window.addEventListener("beforeinstallprompt", event => {
-    event.preventDefault();
-    installEvent = event;
-    if (state.view === "guide") render();
-  });
-  window.addEventListener("appinstalled", () => {
-    installEvent = null;
-    flash("Shortcut Catを追加しました。");
-    if (state.view === "guide") render();
-  });
-  if (typeof navigator !== "undefined" && navigator.serviceWorker && location.protocol === "https:") {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
-  }
-  state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+      state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
       render();
     }
   });
@@ -554,11 +590,7 @@
     const view = location.hash.slice(1);
     if (["home", "tree", "practice", "library", "game", "guide"].includes(view)) setView(view);
   });
-  osSelect.addEventListener("change", () => {
-    state.os = osSelect.value === "mac" ? "mac" : "win";
-    try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
-    render();
-  });
+  osSelect.addEventListener("change", () => selectOS(osSelect.value));
   function stopOnLoss() {
     if (!state.keyboardLocked && !state.keyboardPending) return;
     safeUnlock(); state.captureEnabled = false;
@@ -573,16 +605,22 @@
     if (event.key === "Escape" && (state.keyboardLocked || state.keyboardPending)) {
       event.preventDefault(); safeUnlock(); state.captureEnabled = false; render(); return;
     }
-    if (!state.captureEnabled || event.isComposing) return;
+    if (event.isComposing || event.repeat) return;
     const tag = event.target?.tagName?.toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || event.target?.isContentEditable) return;
+    if (state.view === "practice" && state.done && event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (tag !== "button" || event.target?.dataset?.next)) {
+      event.preventDefault(); nextPractice(); return;
+    }
+    if (!state.captureEnabled || (typeof document.hasFocus === "function" && !document.hasFocus())) return;
+    if (tag === "button" || tag === "a") return;
     const item = state.view === "practice" ? BY_ID[state.question] : BY_ID[state.gameQuestion];
     const mode = practiceMode(item, state.keyboardLocked);
     const key = String(event.key || "").toLowerCase();
     const modified = Boolean(event.ctrlKey || event.metaKey);
     const modifierOnly = ["control","meta","shift","alt","altgraph"].includes(key);
-    if (modified && !modifierOnly && event.cancelable !== false) event.preventDefault();
-    if (event.repeat || mode !== "physical" || (state.view === "practice" && state.done) ||
+    const trainingKeys = ["a","b","c","f","i","l","n","p","s","t","u","v","w","x","y","z","tab"];
+    if (modified && !modifierOnly && trainingKeys.includes(key) && event.cancelable !== false) event.preventDefault();
+    if (mode !== "physical" || (state.view === "practice" && state.done) ||
       (state.view === "game" && state.gameStep >= 5)) return;
     if (matchesShortcut(event, item, state.os, state.keyboardLocked)) {
       if (event.cancelable === false) return;
@@ -596,6 +634,21 @@
       else { state.gameFeedback = "そのキーではありません。答えを見ても大丈夫です。"; render(); }
     }
   }, true);
-  state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    installEvent = event;
+    if (state.view === "guide") render();
+  });
+  window.addEventListener("appinstalled", () => {
+    installEvent = null;
+    flash("Shortcut Catを追加しました。");
+    if (state.view === "guide") render();
+  });
+  if (typeof navigator !== "undefined" && navigator.serviceWorker && location.protocol === "https:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+    state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
   render();
 })();
