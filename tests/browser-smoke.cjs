@@ -53,5 +53,27 @@ const server=http.createServer((req,res)=>{
   await mobile.locator('[data-vsubmit="true"]').click();
   await mobile.locator(".feedback.success").waitFor();
   console.log("Chromium browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");
+  const puppet=await browser.newPage({acceptDownloads:true,viewport:{width:900,height:800}});
+  const puppetErrors=[];puppet.on("pageerror",e=>puppetErrors.push(e.message));
+  await puppet.goto(url+"experiments/pixel-puppet/index.html");
+  await puppet.getByText("検証成功: 7動作").waitFor();
+  await puppet.locator("#clip").selectOption("hop");
+  const pixels=()=>puppet.locator("#motion").evaluate(c=>Array.from(c.getContext("2d").getImageData(0,0,c.width,c.height).data));
+  const p0=await pixels();
+  await puppet.locator("#frame").evaluate(el=>{el.value=2;el.dispatchEvent(new Event("input"));});
+  assert.notDeepEqual(await pixels(),p0);
+  await puppet.locator("#frame").evaluate(el=>{el.value=5;el.dispatchEvent(new Event("input"));});
+  assert.deepEqual(await pixels(),p0);
+  const project=await puppet.locator("#project").inputValue();
+  const invalid=JSON.parse(project);invalid.rows[0]="1"+invalid.rows[0].slice(1);
+  await puppet.locator("#project").fill(JSON.stringify(invalid));
+  await puppet.locator("#apply").click();
+  await puppet.getByText(/検証失敗/).waitFor();assert.deepEqual(await pixels(),p0);
+  await puppet.locator("#reset").click();
+  await puppet.getByText("検証成功: 7動作").waitFor();
+  const saved=puppet.waitForEvent("download");await puppet.locator("#save").click();
+  assert.equal((await saved).suggestedFilename(),"project.json");
+  assert.deepEqual(puppetErrors,[]);
+  console.log("Pixel Puppet Chromium: C08 fixture, frame seek, locked original, validation and JSON export PASS");
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
