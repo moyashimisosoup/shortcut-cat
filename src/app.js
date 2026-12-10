@@ -118,11 +118,10 @@
       (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + label + "</span>";
   }
   function catImage(extraClass = "", pose = "idle") {
-    const allowed = ["idle","blink","tail","walk","run","jump","happy","confused","groom","sleep"];
+    const allowed = ["idle","blink","happy","confused","walk","jump"];
     const safe = allowed.includes(pose) ? pose : "idle";
-    return '<picture class="pixel-cat ' + extraClass + '">' +
-      '<source media="(prefers-reduced-motion: reduce)" srcset="./assets/cat-still.png">' +
-      '<img src="./assets/cat-' + safe + '.gif" width="48" height="48" alt="小さなドット絵のネコ"></picture>';
+    return '<span class="pixel-cat c08-sprite c08-' + safe + ' ' + extraClass + '" role="img" aria-label="小さなドット絵のネコ">' +
+      '<img src="./assets/cat-c08.png" width="24" height="24" alt=""></span>';
   }
   function heading(title, lead, eyebrow = "LEARNING") {
     return '<div class="page-intro"><div class="overline">' + eyebrow + '</div><h1>' +

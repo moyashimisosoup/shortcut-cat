@@ -98,7 +98,23 @@ test("cat raster assets: 48px PNGs and 106 correctly structured GIF frames", () 
     assert.equal(frames,n);total+=frames;
   }
   assert.equal(total,106);
-  assert.ok(text("index.html").includes("assets/cat-logo.png"));
+  assert.ok(text("index.html").includes("assets/cat-c08.png"));
   assert.ok(!text("index.html").includes('<svg viewBox="0 0 40 40" class="brand-cat"'));
   assert.ok(text("sw.js").includes("./assets/cat-idle.gif"));
+});
+
+test("C08 fixed original, sprite atlas and delivery references",()=>{
+ const base=get("assets/cat-c08.png"), atlas=get("assets/cat-c08-atlas.png");
+ assert.equal(base.readUInt32BE(16),24);assert.equal(base.readUInt32BE(20),24);
+ assert.equal(atlas.readUInt32BE(16),144);assert.equal(atlas.readUInt32BE(20),144);
+ const builder=require("../tools/build-c08-assets.cjs");
+ const generated=builder();
+ for(const asset of generated.assets) assert.deepEqual(get(asset.path),Buffer.from(asset.bytes));
+ for(const pose of generated.poses){
+  assert.deepEqual(generated.frame(pose,5),generated.frame("idle",0));
+  assert.ok([1,2,3,4].some(i=>!Buffer.from(generated.frame(pose,i)).equals(Buffer.from(generated.frame(pose,0)))));
+ }
+ assert.match(text("styles.css"),/steps\(5,end\)/);
+ assert.ok(text("sw.js").includes("./assets/cat-c08-atlas.png"));
+ assert.ok(text("index.html").includes("assets/cat-c08-atlas.png"));
 });

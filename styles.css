@@ -91,3 +91,19 @@
 @keyframes practice-step{0%{transform:translateX(-12px)}100%{transform:translateX(0)}}
 @media(max-width:480px){.os-onboarding{padding:24px 16px}.os-options{gap:9px}.os-choice{min-height:76px}.vkey-grid{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}.vkey-grid-0{grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}.vkey-grid-2{grid-template-columns:repeat(auto-fit,minmax(59px,1fr))}}
 @media(prefers-reduced-motion:reduce){.practice-cat{animation:none!important}}
+
+/* C08: fixed integer-pixel original and 6 x 6 sprite atlas. */
+.c08-sprite{background-image:url("./assets/cat-c08-atlas.png");background-repeat:no-repeat;background-size:600% 600%;background-position:0 0;image-rendering:pixelated;animation:c08-frames .72s steps(5,end) 1 both}
+.c08-sprite img{opacity:0}
+.c08-sprite.c08-idle{background-position-y:0%;animation:c08-frames 4.8s steps(5,end) infinite}
+.c08-sprite.c08-blink{background-position-y:20%}
+.c08-sprite.c08-happy{background-position-y:40%}
+.c08-sprite.c08-confused{background-position-y:60%}
+.c08-sprite.c08-walk{background-position-y:80%}
+.c08-sprite.c08-jump{background-position-y:100%}
+.practice-cat.c08-sprite.motion-happy,.practice-cat.c08-sprite.motion-confused,.practice-cat.c08-sprite.motion-walk{animation:c08-frames .72s steps(5,end) 1 both;transform:none}
+.cat-sprite{width:72px;height:72px}
+.brand-cat{width:48px;height:48px}
+@keyframes c08-frames{from{background-position-x:0%}to{background-position-x:100%}}
+@media(max-width:800px){.hero-cat{width:120px;height:120px}}
+@media(prefers-reduced-motion:reduce){.c08-sprite{background-image:none;animation:none!important}.c08-sprite img{opacity:1}}

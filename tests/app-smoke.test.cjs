@@ -161,14 +161,14 @@ test("pause stops physical input", () => {
   assert.equal(ui.key("c"),false);
 });
 
-test("home and practice use raster GIFs with reduced-motion PNG fallback",()=>{
+test("home and practice use C08 sprite with static PNG fallback",()=>{
   const ui=startApp();
-  assert.match(ui.main.innerHTML,/cat-idle.gif/);
-  assert.match(ui.main.innerHTML,/cat-still.png/);
+  assert.match(ui.main.innerHTML,/c08-idle/);
+  assert.match(ui.main.innerHTML,/cat-c08.png/);
   ui.click({goPractice:"copy"});
   assert.match(ui.main.innerHTML,/practice-cat/);
   ui.key("c");
-  assert.match(ui.main.innerHTML,/cat-happy.gif/);
+  assert.match(ui.main.innerHTML,/c08-happy/);
 });
 
 test("first visit asks for OS and preserves direct practice route",()=>{
