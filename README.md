@@ -2,9 +2,9 @@
 
 Windows / Macのショートカットキーを、**スキルツリー・実キー入力・復習**で学ぶ、軽量なモノクロWebアプリです。ネコのゲームは任意で、普段の学習が主役です。
 
-## 共有版（PWA）v0.3
+## 共有版（PWA）v0.4
 
-**一般向けの最短手順：** GitHub Pagesの公開に成功しました。、下記リンクをそのまま渡せばインストールなしで使えます。
+**一般向けの最短手順：** GitHub Pagesの公開に成功しました。下記リンクをそのまま渡せばインストールなしで使えます。
 
 https://moyashimisosoup.github.io/shortcut-cat/
 
@@ -44,6 +44,8 @@ Web公開URLにアクセスしてください。オフラインで試したい�
 ## 開発資料
 
 - [開発ロードマップ](docs/ROADMAP.md)
+- [猫デザイン10案・比較仕様](docs/CAT_DESIGN_OPTIONS.md)
+- [v0.5 実装計画・受入基準](docs/V05_IMPLEMENTATION_PLAN.md)
 - [開発ルール](AGENTS.md)
 - [App Factory申請 Issue #21](https://github.com/moyashimisosoup/app-factory/issues/21)
 
