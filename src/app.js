@@ -248,7 +248,14 @@
       '<div><strong>Mac</strong><p>Chrome / Edgeなどの「アプリをインストール」、または対応するSafariの「Dockに追加」を選びます。</p></div>' +
       '<div><strong>iPhone / iPad</strong><p>Safariでページを開き、共有メニュー →「ホーム画面に追加」。物理キーボードがない場合は「自分で確認」で練習できます。</p></div>' +
       '</div></section>' +
-      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。</p>';
+      '<section class="panel guide-backup" aria-label="学習履歴のバックアップ">' +
+      '<div><div class="overline">PERSONAL PROGRESS</div><h3>学習記録を持ち運ぶ</h3>' +
+      '<p>記録はこの端末だけに保存されます。別端末へ移す場合はバックアップファイルを使えます。</p></div>' +
+      '<button type="button" class="btn secondary" data-export>学習記録を保存（JSON）</button>' +
+      '<label class="backup-import-label" for="import-file">バックアップを読み込む（現在の学習記録は置き換えられます）</label>' +
+      '<input type="file" id="import-file" accept=".json,application/json">' +
+      '</section>' +
+      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。バックアップファイルはご自身で管理してください。</p>';
   }
   async function shareLink() {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -274,6 +281,55 @@
         if (state.view === "guide") render();
       }).catch(() => { if (state.view === "guide") render(); });
     } catch { flash("ブラウザのメニューから追加してください。"); render(); }
+  }
+  function exportProgress() {
+    if (typeof Blob === "undefined" || typeof URL === "undefined" ||
+        !URL.createObjectURL || !document.createElement) {
+      flash("この環境ではファイル出力に対応していません。");
+      return;
+    }
+    const payload = {
+      app: "shortcut-cat",
+      version: 1,
+      exportedAt: localDay(),
+      os: state.os,
+      progress: state.progress
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "shortcut-cat-backup-" + localDay() + ".json";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flash("学習記録を保存しました。");
+  }
+  async function importProgress(file) {
+    if (!file) return;
+    if (file.size > 250000) {
+      flash("ファイルが大きすぎます。別のバックアップを選んでください。");
+      return;
+    }
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!payload || payload.app !== "shortcut-cat" || payload.version !== 1 ||
+          !payload.progress || payload.progress.version !== 1 ||
+          typeof payload.progress.items !== "object" || payload.progress.items === null) {
+        throw new Error("invalid backup file");
+      }
+      if (!window.confirm("現在の学習記録をバックアップの内容に置き換えますか？")) return;
+      state.progress = safeProgress(payload.progress);
+      if (payload.os === "mac" || payload.os === "win") {
+        state.os = payload.os;
+        osSelect.value = state.os;
+        try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
+      }
+      persist();
+      render();
+      flash("学習記録を読み込みました。");
+    } catch { flash("正しいShortcut Catのバックアップファイルを選んでください。"); }
   }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
@@ -350,6 +406,7 @@
     if (!btn) return;
     if (btn.dataset.view) setView(btn.dataset.view);
     else if (btn.hasAttribute("data-share")) shareLink();
+    else if (btn.hasAttribute("data-export")) exportProgress();
     else if (btn.hasAttribute("data-install")) requestInstall();
     else if (btn.dataset.category) {
       state.category = btn.dataset.category;
@@ -386,6 +443,9 @@
   state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
       render();
     }
+  });
+  main.addEventListener("change", event => {
+    if (event.target.id === "import-file") importProgress(event.target.files?.[0]);
   });
   main.addEventListener("input", event => {
     if (event.target.id !== "shortcut-search") return;
