@@ -1,0 +1,75 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const core = require("../src/shortcuts.js");
+
+test("five categories contain exactly 30 unique shortcuts", () => {
+  assert.equal(core.CATEGORIES.length, 5);
+  assert.equal(core.SHORTCUTS.length, 30);
+  assert.equal(new Set(core.SHORTCUTS.map(x => x.id)).size, 30);
+  for (const category of core.CATEGORIES) {
+    assert.equal(core.SHORTCUTS.filter(x => x.category === category.id).length, 6);
+  }
+});
+test("all entries include Windows and macOS labels and descriptions", () => {
+  for (const item of core.SHORTCUTS) {
+    assert.ok(item.win && item.mac && item.title && item.description);
+    assert.deepEqual(core.BY_ID[item.id], item);
+  }
+});
+test("Ctrl+C succeeds on Windows, Command+C on Mac, not the opposite", () => {
+  const item = core.BY_ID.copy;
+  const ctrl = { key: "c", code: "KeyC", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false };
+  const cmd = { ...ctrl, ctrlKey: false, metaKey: true };
+  assert.equal(core.matchesShortcut(ctrl, item, "win"), true);
+  assert.equal(core.matchesShortcut(ctrl, item, "mac"), false);
+  assert.equal(core.matchesShortcut(cmd, item, "mac"), true);
+  assert.equal(core.matchesShortcut(cmd, item, "win"), false);
+});
+test("shift or alt additions are not accepted accidentally", () => {
+  const item = core.BY_ID.undo;
+  const base = { key: "z", code: "KeyZ", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false };
+  assert.equal(core.matchesShortcut(base, item, "win"), true);
+  assert.equal(core.matchesShortcut({ ...base, shiftKey: true }, item, "win"), false);
+  assert.equal(core.matchesShortcut({ ...base, altKey: true }, item, "win"), false);
+});
+test("reserved shortcuts are guide-only even when their event looks correct", () => {
+  const item = core.BY_ID["close-tab"];
+  assert.equal(item.auto, false);
+  assert.equal(core.matchesShortcut({
+    key: "w", code: "KeyW", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false
+  }, item, "win"), false);
+});
+test("progress upgrade requires enough correct repetitions", () => {
+  let p = core.initialProgress();
+  assert.equal(core.level(p, "copy"), 0);
+  p = core.record(p, "copy", "manual");
+  assert.equal(core.level(p, "copy"), 1);
+  p = core.record(p, "copy", "correct", "2026-12-10");
+  p = core.record(p, "copy", "correct", "2026-12-10");
+  p = core.record(p, "copy", "correct", "2026-12-10");
+  assert.equal(core.level(p, "copy"), 2);
+  p = core.record(p, "copy", "correct", "2026-12-10");
+  p = core.record(p, "copy", "correct", "2026-12-11");
+  assert.equal(core.level(p, "copy"), 3);
+  p = core.record(p, "copy", "wrong");
+  assert.equal(core.level(p, "copy"), 2);
+});
+test("manual confirmations never count as automatic correct", () => {
+  let p = core.initialProgress();
+  for (let i = 0; i < 8; i++) p = core.record(p, "copy", "manual");
+  assert.equal(p.items.copy.correct, 0);
+  assert.equal(p.items.copy.manual, 8);
+  assert.equal(core.level(p, "copy"), 1);
+});
+test("invalid items and corrupted storage are handled safely", () => {
+  assert.deepEqual(core.safeProgress(null), core.initialProgress());
+  assert.deepEqual(core.safeProgress({ version: 99, items: {} }), core.initialProgress());
+  const p = core.record(core.initialProgress(), "__invalid__", "correct");
+  assert.deepEqual(p, core.initialProgress());
+});
+test("suggestion favors least practiced shortcuts and excludes current", () => {
+  let p = core.record(core.initialProgress(), "copy", "correct", "2026-12-10");
+  const next = core.chooseNext([core.BY_ID.copy, core.BY_ID.paste], p, "copy");
+  assert.equal(next.id, "paste");
+});
