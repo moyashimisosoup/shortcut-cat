@@ -59,3 +59,10 @@ test("GitHub Pages workflow stages only runtime assets", () => {
   assert.match(yml, /pages: write/);
   assert.match(yml, /_site/);
 });
+
+test("mobile skill tree nodes allow labels to wrap without card overflow", () => {
+  const css = text("styles.css");
+  assert.match(css, /\.skill-tier-nodes \.skill-card\{[^}]*min-width:0/);
+  assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*max-width:100%/);
+  assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*overflow-wrap:anywhere/);
+});
