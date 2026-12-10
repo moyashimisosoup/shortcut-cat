@@ -1,6 +1,6 @@
 /* Shortcut Cat: minimal same-origin offline app cache. No analytics or remote data. */
 "use strict";
-const CACHE_NAME = "shortcut-cat-v02-20261210";
+const CACHE_NAME = "shortcut-cat-v04-safe-20261210";
 const APP_FILES = ["./", "./index.html", "./styles.css", "./src/shortcuts.js", "./src/app.js",
   "./app.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 self.addEventListener("install", event => {

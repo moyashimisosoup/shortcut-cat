@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, initialProgress, safeProgress, record, level, chooseNext } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext } = core;
   const STORAGE = "shortcut-cat-v1";
   const SHARE_URL = "https://moyashimisosoup.github.io/shortcut-cat/";
   let installEvent = null;
@@ -28,7 +28,12 @@
     gameQuestion: "copy",
     gameHint: false,
     gameFeedback: "",
-    gameJump: false
+    gameJump: false,
+    keyboardLocked: false,
+    keyboardPending: false,
+    keyboardGeneration: 0,
+    virtualKeys: [],
+    captureEnabled: true
   };
   const gamePool = SHORTCUTS.filter(item => item.auto);
   osSelect.value = state.os;
@@ -74,9 +79,9 @@
   function status(item) {
     const x = progressFor(item);
     const stat = state.progress.items[item.id];
-    const selfVerified = x >= 2 && stat && stat.manual >= 3 &&
+    const selfVerified = x >= 2 && stat && (stat.manual + (stat.virtual || 0)) >= 3 &&
       !(stat.correct >= 3) && stat.manualDays && stat.manualDays.length >= 2;
-    const label = selfVerified ? (x === 3 ? "自己確認で熟達" : "自己確認で習得") : levels[x];
+    const label = selfVerified ? ((stat.virtual || 0) > 0 ? (x === 3 ? "画面入力で熟達" : "画面入力で習得") : (x === 3 ? "自己確認で熟達" : "自己確認で習得")) : levels[x];
     return '<span class="badge ' + (x >= 2 ? "done" : x === 1 ? "mid" : "") + '">' +
       (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + label + "</span>";
   }
@@ -160,20 +165,85 @@
         "OSが優先する操作です。答えを見て自己確認し、日を分けて復習すると習得度が上がります。") +
       '</p><button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
   }
+  function activeTraining() { return ["practice", "game"].includes(state.view); }
+  function lockAvailable() {
+    return typeof navigator !== "undefined" && navigator.keyboard &&
+      typeof navigator.keyboard.lock === "function" && document.documentElement &&
+      typeof document.documentElement.requestFullscreen === "function";
+  }
+  function safeUnlock(exitFullscreen = true) {
+    state.keyboardGeneration++;
+    state.keyboardLocked = false;
+    state.keyboardPending = false;
+    try { if (typeof navigator !== "undefined") navigator.keyboard?.unlock?.(); } catch {}
+    if (exitFullscreen && document.fullscreenElement && document.exitFullscreen) {
+      try { Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch {}
+    }
+  }
+  async function startLock() {
+    if (!activeTraining() || state.keyboardPending || state.keyboardLocked || !lockAvailable()) return;
+    const gen = ++state.keyboardGeneration;
+    state.keyboardPending = true;
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (gen !== state.keyboardGeneration || !activeTraining() || !document.fullscreenElement) {
+        safeUnlock(); return;
+      }
+      await navigator.keyboard.lock(["KeyA","KeyB","KeyC","KeyF","KeyI","KeyL","KeyN","KeyP","KeyS","KeyT","KeyU","KeyV","KeyW","KeyX","KeyY","KeyZ","Tab"]);
+      if (gen !== state.keyboardGeneration || !activeTraining() || !document.fullscreenElement) {
+        safeUnlock(); return;
+      }
+      state.keyboardLocked = true;
+      state.captureEnabled = true;
+      state.keyboardPending = false;
+      state.virtualKeys = [];
+      flash("全画面練習中。Escまたは終了ボタンで解除できます。");
+      render();
+    } catch {
+      safeUnlock();
+      flash("全画面捕捉できません。予約キーは画面上で練習してください。");
+      if (activeTraining()) render();
+    }
+  }
+  function trainingControls() {
+    return '<div class="capture-controls"><span>' + (state.keyboardLocked ? "全画面捕捉中" : state.captureEnabled ? "通常練習" : "実キー入力停止中") +
+      '</span>' +
+      (state.keyboardLocked ? '<button class="btn secondary small" data-capture="stop">全画面練習を終了</button>' :
+        (lockAvailable() ? '<button class="btn secondary small" data-capture="lock">全画面で練習（対応環境）</button>' : "")) +
+      '<button class="btn ghost small" data-capture="' + (state.captureEnabled ? "pause" : "resume") + '">' +
+      (state.captureEnabled ? "実キー入力を停止" : "実キー入力を再開") + '</button></div>' +
+      '<p class="capture-note">予約キーは完全には封じられません。画面入力の問題では実キーを押さないでください。</p>';
+  }
+  function virtualKeyboard() {
+    const rows = [["Ctrl","Shift","Alt",state.os === "mac" ? "⌘" : "Win","Fn"],["Q","W","E","R","T","Y","U","I","O","P"],["A","S","D","F","G","H","J","K","L"],["Z","X","C","V","B","N","M"],["Tab","Space","Return","Delete","F2","F11","4","ArrowUp","ArrowDown"]];
+    return '<section class="virtual-board" aria-label="画面上のキーボード"><p>画面のキーを選び、判定を押してください。</p>' +
+      rows.map(row => '<div class="virtual-row">' + row.map(key => '<button type="button" class="virtual-key' +
+        (state.virtualKeys.includes(key) ? " selected" : "") + '" data-vkey="' + key +
+        '" aria-pressed="' + state.virtualKeys.includes(key) + '">' + key + '</button>').join("") + '</div>').join("") +
+      '<div class="virtual-answer"><span>' + (state.virtualKeys.length ? escapeHtml(state.virtualKeys.join(" + ")) : "キー未選択") +
+      '</span><button class="btn secondary small" data-vreset="true">消去</button><button class="btn small" data-vsubmit="true">判定</button></div></section>';
+  }
+  function submitVirtual() {
+    if (state.view !== "practice" || state.done) return;
+    const ok = matchesVirtual(state.virtualKeys, BY_ID[state.question], state.os);
+    state.virtualKeys = [];
+    recordPractice(ok ? "virtual" : "wrong");
+  }
   function renderPractice() {
     const item = BY_ID[state.question] || SHORTCUTS[0];
-    const auto = item.auto;
+    const auto = state.captureEnabled && practiceMode(item, state.keyboardLocked) === "physical";
     const hint = state.hint || state.done;
-    return heading("キー練習", "操作名を見て、実際にキーを押してみましょう。押せない環境でも自分で確認できます。", "PRACTICE") +
-      '<section class="training-panel"><div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
+    return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
+      '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
       '</span>' + status(item) + '</div><div class="training-center">' +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
       '<div class="capture" id="key-capture" tabindex="0" role="note">' +
-      (auto && !state.done ? "この画面でショートカットキーを押してください" : "実際の操作を思い浮かべて、キーを確認してください") + '</div></div>' +
+      (state.done ? "回答済み" : auto ? "この画面でショートカットキーを押してください" : "実キーを押さず、下の画面キーボードで回答してください") + '</div></div>' +
+      (!auto && !state.done ? virtualKeyboard() : "") +
       '<div class="feedback ' + state.feedbackType + '" role="status" aria-live="polite">' +
       (state.feedback || (auto ? "判定できない場合は「答えを見る」から自己確認できます。" :
-        "このキーはOSやブラウザに予約されるため、自動判定せず自己確認します。")) + '</div>' +
+        "この問題は画面上のキーで判定します。実際のOS・ブラウザ動作は起こしません。")) + '</div>' +
       '<div class="training-actions">' +
       (!hint ? '<button class="btn secondary" data-hint="practice">答えを見る</button>' : "") +
       (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
@@ -205,7 +275,7 @@
     const complete = state.gameStep >= 5;
     const moving = state.gameJump ? " jump" : "";
     return heading("CAT RUN", "ネコと歩く5問の小さなコース。ショートカットを思い出して、障害物を越えましょう。", "MINI GAME") +
-      '<section class="training-panel"><div class="game-score"><span class="overline">MONOCHROME CAT RUN</span>' +
+      '<section class="training-panel">' + trainingControls() + '<div class="game-score"><span class="overline">MONOCHROME CAT RUN</span>' +
       '<b>' + state.gameStep + ' <small>/ 5</small></b></div>' +
       '<div class="progress-track"><span style="width:' + (state.gameStep / 5 * 100) + '%"></span></div>' +
       '<div class="cat-stage" aria-label="ネコの進行状況 ' + state.gameStep + ' / 5">' +
@@ -345,10 +415,12 @@
       game: renderGame,
       guide: renderGuide
     })[state.view]();
-    if (state.view === "practice") document.getElementById("key-capture")?.focus({ preventScroll: true });
+    if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
     if (!["home", "tree", "practice", "library", "game", "guide"].includes(view)) return;
+    if (view !== state.view && (!["practice", "game"].includes(view) || state.keyboardPending)) safeUnlock();
+    state.virtualKeys = [];
     state.view = view;
     history.replaceState(null, "", "#" + view);
     render();
@@ -356,6 +428,7 @@
   }
   function startPractice(id) {
     const item = BY_ID[id] || SHORTCUTS[0];
+    state.virtualKeys = [];
     state.question = item.id;
     state.practiceCategory = item.category;
     state.hint = false;
@@ -379,7 +452,7 @@
     } else {
       state.done = true;
       state.hint = true;
-      state.feedback = kind === "correct" ? "正解！ 指がちゃんと覚えています。" :
+      state.feedback = kind === "correct" ? "正解！ 指がちゃんと覚えています。" : kind === "virtual" ? "正解！ 画面入力として記録しました。" :
         "自己確認を記録しました。次は実際の操作でも試してみましょう。";
       state.feedbackType = "success";
     }
@@ -404,7 +477,18 @@
   main.addEventListener("click", event => {
     const btn = event.target.closest("button");
     if (!btn) return;
-    if (btn.dataset.view) setView(btn.dataset.view);
+    if (btn.dataset.capture === "lock") startLock();
+    else if (btn.dataset.capture === "stop" || btn.dataset.capture === "pause") {
+      safeUnlock(); state.captureEnabled = btn.dataset.capture !== "pause"; state.virtualKeys = []; render();
+    } else if (btn.dataset.capture === "resume") { state.captureEnabled = true; render(); }
+    else if (btn.dataset.vkey) {
+      const key = btn.dataset.vkey, mods = ["Ctrl","Shift","Alt","⌘","Win","Fn"];
+      if (state.virtualKeys.includes(key)) state.virtualKeys = state.virtualKeys.filter(x => x !== key);
+      else state.virtualKeys = mods.includes(key) ? [...state.virtualKeys,key] : [...state.virtualKeys.filter(x => mods.includes(x)),key];
+      render();
+    } else if (btn.dataset.vreset) { state.virtualKeys = []; render(); }
+    else if (btn.dataset.vsubmit) submitVirtual();
+    else if (btn.dataset.view) setView(btn.dataset.view);
     else if (btn.hasAttribute("data-share")) shareLink();
     else if (btn.hasAttribute("data-export")) exportProgress();
     else if (btn.hasAttribute("data-install")) requestInstall();
@@ -473,28 +557,43 @@
     try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
     render();
   });
+  function stopOnLoss() {
+    if (!state.keyboardLocked && !state.keyboardPending) return;
+    safeUnlock(); state.captureEnabled = false;
+    if (activeTraining()) render();
+  }
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) stopOnLoss(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopOnLoss(); });
+  window.addEventListener("blur", stopOnLoss);
+  window.addEventListener("pagehide", () => safeUnlock(false));
   document.addEventListener("keydown", event => {
-    if (!["practice", "game"].includes(state.view) || event.repeat || event.isComposing) return;
+    if (!activeTraining()) return;
+    if (event.key === "Escape" && (state.keyboardLocked || state.keyboardPending)) {
+      event.preventDefault(); safeUnlock(); state.captureEnabled = false; render(); return;
+    }
+    if (!state.captureEnabled || event.isComposing) return;
     const tag = event.target?.tagName?.toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || event.target?.isContentEditable) return;
     const item = state.view === "practice" ? BY_ID[state.question] : BY_ID[state.gameQuestion];
-    if (!item || !item.auto || (state.view === "practice" && state.done) ||
+    const mode = practiceMode(item, state.keyboardLocked);
+    const key = String(event.key || "").toLowerCase();
+    const modified = Boolean(event.ctrlKey || event.metaKey);
+    const modifierOnly = ["control","meta","shift","alt","altgraph"].includes(key);
+    if (modified && !modifierOnly && event.cancelable !== false) event.preventDefault();
+    if (event.repeat || mode !== "physical" || (state.view === "practice" && state.done) ||
       (state.view === "game" && state.gameStep >= 5)) return;
-    if (matchesShortcut(event, item, state.os)) {
+    if (matchesShortcut(event, item, state.os, state.keyboardLocked)) {
+      if (event.cancelable === false) return;
       event.preventDefault();
       if (state.view === "practice") recordPractice("correct");
       else gameAdvance(true);
       return;
     }
-    // Intercept only our safe training letters; never trap close/reload/print/system shortcuts.
-    const key = String(event.key || "").toLowerCase();
-    if ((event.ctrlKey || event.metaKey) && ["c", "v", "x", "z", "a", "b"].includes(key) &&
-      !event.altKey && !event.shiftKey) {
-      event.preventDefault();
+    if (modified && !modifierOnly && /^[a-z0-9]$/.test(key)) {
       if (state.view === "practice") recordPractice("wrong");
       else { state.gameFeedback = "そのキーではありません。答えを見ても大丈夫です。"; render(); }
     }
-  });
+  }, true);
   state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
   render();
 })();
