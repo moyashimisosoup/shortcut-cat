@@ -109,7 +109,7 @@
     const stat = progress && progress.items && progress.items[id];
     if (!stat || !stat.attempts) return 0;
     if (stat.correct >= 5 && stat.streak >= 3 && stat.days && stat.days.length >= 2) return 3;
-    if (stat.correct >= 3 && stat.streak >= 2) return 2;
+    if (stat.correct >= 3) return 2;
     return 1;
   }
   function chooseNext(items, progress, excludeId) {
