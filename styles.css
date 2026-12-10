@@ -47,3 +47,10 @@
   .tree-connector{height:37px}
 }
 @media(prefers-reduced-motion:reduce){.skill-tier-nodes .skill-card{transition:none}}
+
+/* Local-only progress archive. */
+.guide-backup{margin-top:18px;display:flex;flex-direction:column;align-items:flex-start;gap:11px}
+.guide-backup p{margin:0;font-size:.9rem}
+.backup-import-label{font-weight:650;font-size:.82rem;color:var(--mute);margin-top:8px}
+#import-file{max-width:100%;font-size:.85rem;color:var(--mute)}
+#import-file::file-selector-button{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 13px;margin-right:12px;font:inherit;color:var(--ink);cursor:pointer}
