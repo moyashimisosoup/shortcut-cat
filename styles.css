@@ -21,3 +21,29 @@
 .guide-devices p{font-size:.84rem}
 @media(max-width:800px){.guide-intro{align-items:stretch;flex-direction:column}.guide-share{width:100%}.guide-devices{grid-template-columns:1fr}}
 @media(max-width:480px){.guide-grid{grid-template-columns:1fr}.guide-grid .panel{min-height:auto}}
+
+/* Visible skill-tree tiers: quiet, connected and keyboard-accessible. */
+.tree-layers{margin:24px 0 10px;border-radius:14px;border:1px solid var(--line);padding:22px 15px;background:linear-gradient(#fcfcfa,#f7f7f4)}
+.skill-tier-label{text-align:center;font-size:.75rem;letter-spacing:.04em;color:var(--mute);margin-bottom:11px;font-weight:690}
+.skill-tier-label span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin-right:4px;color:var(--ink)}
+.skill-tier-nodes{display:flex;align-items:stretch;justify-content:center;gap:12px}
+.skill-tier-nodes .skill-card{flex:1;min-width:0;max-width:240px;min-height:121px;background:var(--surface);box-shadow:0 3px 0 #e7e8e2;transition:transform .16s ease,border-color .16s ease}
+.skill-tier-nodes .skill-card:hover{transform:translateY(-2px)}
+.skill-tier-nodes .skill-card.mastered{border-color:#a7aaa3;background:#f0f1ec}
+.skill-tier-nodes .skill-card.selected{border-color:var(--dark)}
+.tree-connector{height:47px;position:relative;display:flex;justify-content:center;align-items:stretch}
+.tree-connector:before{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:2px solid #c5c8c0}
+.tree-connector span{position:absolute;width:46%;top:25px;height:1px;background:#c5c8c0}
+.tree-connector span:before,.tree-connector span:after{content:"";position:absolute;top:-3px;width:6px;height:6px;border-radius:50%;background:#c5c8c0}
+.tree-connector span:before{left:-1px}.tree-connector span:after{right:-1px}
+.tree-caption{font-size:.78rem;color:var(--mute);margin:0 0 18px}
+@media(max-width:600px){
+  .tree-layers{padding:18px 8px}
+  .skill-tier-nodes{gap:6px}
+  .skill-tier-nodes .skill-card{padding:9px 7px;min-height:109px}
+  .skill-tier-nodes .skill-number{font-size:.62rem}
+  .skill-tier-nodes .skill-card strong{font-size:.8rem;line-height:1.4}
+  .skill-tier-nodes .badge{font-size:.64rem;padding:2px 5px;white-space:normal}
+  .tree-connector{height:37px}
+}
+@media(prefers-reduced-motion:reduce){.skill-tier-nodes .skill-card{transition:none}}
