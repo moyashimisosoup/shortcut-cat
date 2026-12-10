@@ -16,7 +16,7 @@ Windows/Macショートカットの体系的な学習を主目的とする。ス
 | R3 | 習得度別のスキルツリーUI | 試作実装済み・UX検収待ち |
 | R4 | モノクロCAT RUN（5問・無音・時間制限なし） | 試作実装済み・UX検収待ち |
 | R5 | GitHub CI・主要画面のブラウザ実機検証 | CI導入中・実機検収待ち |
-| R6 | GitHub Pagesサイト公開 | 未実施・別途明示承認が必要 |
+| R6 | GitHub Pagesサイト公開 | 配信用ワークフロー追加中、公開動作検証待ち |
 
 ## 仕様上の制約
 - ブラウザ/OS予約ショートカットは自動判定対象から外し、見て覚える自己確認式とする。
@@ -37,3 +37,11 @@ Windows/Macショートカットの体系的な学習を主目的とする。ス
 - [App Factory Issue #21](https://github.com/moyashimisosoup/app-factory/issues/21)
 - [GitHub Repo](https://github.com/moyashimisosoup/shortcut-cat)
 - 2026-12-10: 試作ブランチ `feature/app032-interactive-mvp`。コミット・CI・マージ結果はGitHub上で別途確認する。
+
+## 共有・インストールの追加対応（v0.2）
+- App Factoryの配布仕様を確認。Windows共通EXE配布キットはWeb/PWA対象外のため、ブラウザ優先を継続。
+- PWA manifest・独自ネコアイコン（192/512 PNG）、service workerの初回キャッシュ/オフライン基盤。
+- GitHub Pages用Actionsワークフロー（アプリ必要ファイルのみ公開アーティファクト化）。
+- アプリ内の「使い方・インストール」で、初回の3ステップ・OS別の追加方法・共有リンクボタン。
+- Windows/Mac/iPhoneの実機インストール、オフライン復帰、PWA更新時の画面遷移は引き続き検収待ち。
+- Pagesサイトの公開確認とソース設定は、GitHub Actions結果と外部URL検査で別途確認する。
