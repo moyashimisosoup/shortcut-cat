@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f4">
+  <meta name="description" content="WindowsとMacのショートカットを、スキルツリーと小さなネコの練習ゲームで覚えよう。">
+  <title>Shortcut Cat | ショートカットを、指で覚える。</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./src/shortcuts.js" defer></script>
+  <script src="./src/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a href="#home" class="brand" aria-label="Shortcut Cat ホーム">
+        <svg viewBox="0 0 40 40" class="brand-cat" aria-hidden="true">
+          <path d="M7 31V11L14 5 20 12 26 5 33 11v20l-7 5H14Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>
+          <path d="M13 20h4m6 0h4M19 26h2" stroke="currentColor" stroke-width="2.5"/>
+        </svg>
+        <span>SHORTCUT <strong>CAT</strong><small>キーボードを、もっと自由に。</small></span>
+      </a>
+      <div class="topbar-right">
+        <label class="os-control" for="os-switch"><span>学習するOS</span>
+          <select id="os-switch"><option value="win">Windows</option><option value="mac">Mac</option></select>
+        </label>
+        <span class="version">APP-032 / PROTOTYPE</span>
+      </div>
+    </header>
+    <nav class="main-nav" aria-label="主な画面">
+      <button type="button" class="nav-btn active" data-view="home">ホーム</button>
+      <button type="button" class="nav-btn" data-view="tree">スキルツリー</button>
+      <button type="button" class="nav-btn" data-view="practice">キー練習</button>
+      <button type="button" class="nav-btn" data-view="library">ショートカット辞典</button>
+      <button type="button" class="nav-btn" data-view="game">CAT RUN <span aria-hidden="true">↗</span></button>
+    </nav>
+    <main id="app-content" tabindex="-1">
+      <section class="loading"><h1>Shortcut Cat</h1><p>学習画面を読み込んでいます。</p></section>
+    </main>
+    <footer class="footer">
+      <span>SHORTCUT CAT <span aria-hidden="true">·</span> 小さな一歩を、毎日。</span>
+      <span>学習記録はこの端末内だけに保存されます。</span>
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
