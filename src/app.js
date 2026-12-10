@@ -1,0 +1,345 @@
+"use strict";
+(() => {
+  const core = window.ShortcutCatCore;
+  if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, initialProgress, safeProgress, record, level, chooseNext } = core;
+  const STORAGE = "shortcut-cat-v1";
+  const OS_STORAGE = "shortcut-cat-os";
+  const main = document.getElementById("app-content");
+  const osSelect = document.getElementById("os-switch");
+  const toast = document.getElementById("toast");
+  const levels = ["未学習", "練習中", "習得", "熟達"];
+  const state = {
+    os: readOS(),
+    view: ["home", "tree", "practice", "library", "game"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
+    progress: readProgress(),
+    category: "basic",
+    selected: "copy",
+    question: "copy",
+    practiceCategory: "basic",
+    search: "",
+    hint: false,
+    done: false,
+    feedback: "",
+    feedbackType: "",
+    gameStep: 0,
+    gameQuestion: "copy",
+    gameHint: false,
+    gameFeedback: "",
+    gameJump: false
+  };
+  const gamePool = SHORTCUTS.filter(item => item.auto);
+  osSelect.value = state.os;
+
+  function readOS() {
+    try { return localStorage.getItem(OS_STORAGE) === "mac" ? "mac" : "win"; } catch { return "win"; }
+  }
+  function readProgress() {
+    try { return safeProgress(JSON.parse(localStorage.getItem(STORAGE))); }
+    catch { return initialProgress(); }
+  }
+  function persist() {
+    try { localStorage.setItem(STORAGE, JSON.stringify(state.progress)); }
+    catch { flash("この端末では学習履歴を保存できません。"); }
+  }
+  function progressFor(item) { return level(state.progress, item.id); }
+  function statistics() {
+    const counts = [0, 0, 0, 0];
+    SHORTCUTS.forEach(item => { counts[progressFor(item)]++; });
+    return { counts, started: counts[1] + counts[2] + counts[3], learned: counts[2] + counts[3] };
+  }
+  function flash(message) {
+    toast.textContent = message;
+    toast.classList.add("show");
+    window.clearTimeout(flash.timer);
+    flash.timer = window.setTimeout(() => toast.classList.remove("show"), 2200);
+  }
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+  }
+  function keysFor(item) { return state.os === "mac" ? item.mac : item.win; }
+  function keycaps(combo) {
+    return '<div class="key-group" aria-label="' + escapeHtml(combo) + '">' +
+      combo.split("+").map((part, i) =>
+        (i ? '<span class="key-plus" aria-hidden="true">+</span>' : "") +
+        '<kbd class="keycap">' + escapeHtml(part) + "</kbd>").join("") + "</div>";
+  }
+  function status(item) {
+    const x = progressFor(item);
+    return '<span class="badge ' + (x >= 2 ? "done" : x === 1 ? "mid" : "") + '">' +
+      (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + levels[x] + "</span>";
+  }
+  function catSvg(extraClass = "") {
+    return '<svg class="' + extraClass + '" viewBox="0 0 88 92" role="img" aria-label="小さなネコ">' +
+      '<g fill="#fff" stroke="#353733" stroke-width="2.7" stroke-linejoin="miter">' +
+      '<path d="M16 70V29L29 15 41 30H51L63 15 77 28V70L65 81H29Z"/>' +
+      '<path d="M18 61H8v-9l-6-7" fill="none"/>' +
+      '<path d="M29 80v9m35-9v9" fill="none"/>' +
+      '</g><g fill="#353733"><rect x="33" y="47" width="5" height="5"/><rect x="58" y="47" width="5" height="5"/>' +
+      '<rect x="46" y="57" width="5" height="3"/></g><path d="M23 59H10m59 0h13" stroke="#353733" stroke-width="2"/></svg>';
+  }
+  function heading(title, lead, eyebrow = "LEARNING") {
+    return '<div class="page-intro"><div class="overline">' + eyebrow + '</div><h1>' +
+      title + "</h1><p>" + lead + "</p></div>";
+  }
+  function renderHome() {
+    const s = statistics(), pct = Math.round(s.learned / SHORTCUTS.length * 100);
+    return '<section class="hero"><div class="hero-main"><div>' +
+      '<div class="overline">ONE SHORTCUT AT A TIME</div><h1>ショートカットを、<br>指で覚える。</h1>' +
+      '<p>WindowsもMacも。操作を知り、実際に押して、少しずつ身につける。今日もネコと一緒に一歩ずつ。</p>' +
+      '</div><button class="btn" data-go-practice="' + escapeHtml(chooseNext(SHORTCUTS, state.progress)?.id || "copy") + '">今日の練習をはじめる　→</button></div>' +
+      '<div class="hero-side"><div><div class="overline">MEET THE CAT</div><h2>静かに、ちょこちょこ。</h2>' +
+      '<p>練習の合間に、ネコが小さく走るゲームもあります。</p></div>' +
+      catSvg("hero-cat") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
+      '<section class="metrics" aria-label="習得状況">' +
+      '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作</small></div>' +
+      '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
+      '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
+      '<div class="section-heading"><h2>スキルを選ぶ</h2><button class="text-link" data-view="tree">ツリー全体を見る →</button></div>' +
+      '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
+        const group = SHORTCUTS.filter(x => x.category === cat.id);
+        const mastered = group.filter(x => progressFor(x) >= 2).length;
+        return '<button class="category-card" data-category="' + cat.id + '"><span class="category-icon" aria-hidden="true">' +
+          cat.icon + '</span><span><strong>' + cat.label + '</strong><small>' + cat.description + '</small></span><span class="badge">' +
+          mastered + ' / ' + group.length + ' 習得</span></button>';
+      }).join("") + "</section>" +
+      '<div class="section-heading"><h2>遊びながら復習</h2></div>' +
+      '<div class="panel"><div class="overline">CAT RUN</div><h3>ネコの散歩も、ショートカットで。</h3>' +
+      '<p>正しいキーを押すとネコが少しずつゴールへ。タイム制限はありません。</p>' +
+      '<button class="btn secondary" data-view="game">ネコと練習する →</button></div>';
+  }
+  function renderTree() {
+    const cat = CATEGORIES.find(x => x.id === state.category) || CATEGORIES[0];
+    const items = SHORTCUTS.filter(x => x.category === cat.id);
+    const selected = BY_ID[state.selected]?.category === cat.id ? BY_ID[state.selected] : items[0];
+    const index = items.indexOf(selected);
+    return heading("学びの地図", "関連するショートカットを、枝をたどるように身につけましょう。好きな項目から始められます。", "SKILL TREE") +
+      '<div class="layout-aside"><aside class="side-menu" aria-label="スキルの分野">' +
+      CATEGORIES.map(c => '<button class="side-btn ' + (c.id === cat.id ? "active" : "") +
+        '" data-category="' + c.id + '">' + c.icon + "　" + c.label + "</button>").join("") + '</aside><section>' +
+      '<div class="section-heading" style="margin-top:0"><div><h2>' + cat.label + '</h2><p>' + cat.description + '</p></div>' +
+      '<span class="badge">' + items.filter(x => progressFor(x) >= 2).length + ' / ' + items.length + ' 習得</span></div>' +
+      '<div class="skill-grid" aria-label="' + cat.label + 'のショートカット">' + items.map((item, i) =>
+        '<button class="skill-card ' + (selected.id === item.id ? "selected" : "") + '" data-node="' + item.id +
+        '" aria-pressed="' + (selected.id === item.id) + '"><span class="skill-number">STEP ' + String(i + 1).padStart(2, "0") +
+        '</span><strong>' + item.title + '</strong>' + status(item) + '</button>').join("") + '</div>' +
+      '<section class="panel skill-detail" aria-label="選択中のスキル"><div class="detail-head"><div><div class="overline">STEP ' +
+      String(index + 1).padStart(2, "0") + '</div><h2>' + selected.title + '</h2></div>' + status(selected) + "</div><p>" +
+      selected.description + '</p><div class="detail-keys">' + keycaps(keysFor(selected)) + '</div><p class="notice">' +
+      (selected.auto ? "この操作はキー入力で練習できます。ブラウザによって捕捉されない場合は自己確認もできます。" :
+        "OSやブラウザが優先する可能性があるため、この操作はキーを見ながら自己確認します。") +
+      '</p><button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
+  }
+  function renderPractice() {
+    const item = BY_ID[state.question] || SHORTCUTS[0];
+    const auto = item.auto;
+    const hint = state.hint || state.done;
+    return heading("キー練習", "操作名を見て、実際にキーを押してみましょう。押せない環境でも自分で確認できます。", "PRACTICE") +
+      '<section class="training-panel"><div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
+      '</span>' + status(item) + '</div><div class="training-center">' +
+      '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
+      (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
+      '<div class="capture" id="key-capture" tabindex="0" role="note">' +
+      (auto && !state.done ? "この画面でショートカットキーを押してください" : "実際の操作を思い浮かべて、キーを確認してください") + '</div></div>' +
+      '<div class="feedback ' + state.feedbackType + '" role="status" aria-live="polite">' +
+      (state.feedback || (auto ? "判定できない場合は「答えを見る」から自己確認できます。" :
+        "このキーはOSやブラウザに予約されるため、自動判定せず自己確認します。")) + '</div>' +
+      '<div class="training-actions">' +
+      (!hint ? '<button class="btn secondary" data-hint="practice">答えを見る</button>' : "") +
+      (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
+      (state.done ? '<button class="btn" data-next="practice">次の問題へ →</button>' : "") +
+      '</div><div class="training-bottom"><span class="overline">30 SKILLS · NO TIMER</span>' +
+      '<button class="text-link" data-view="tree">スキルツリーへ戻る</button></div></section>' +
+      '<p class="notice" style="max-width:760px;margin:16px auto">キー入力による正解と「自分で確認」は区別して端末に保存します。操作によってはブラウザ側でキーを受け取れません。</p>';
+  }
+  function renderLibrary() {
+    const q = state.search.trim().toLocaleLowerCase();
+    const items = SHORTCUTS.filter(x =>
+      !q || [x.title, x.description, x.win, x.mac, CATEGORIES.find(c => c.id === x.category)?.label]
+        .some(y => String(y || "").toLocaleLowerCase().includes(q)));
+    return heading("ショートカット辞典", "操作名やキーの組み合わせから探せます。学びたいものを選んで練習しましょう。", "DICTIONARY") +
+      '<label for="shortcut-search" class="sr-only">ショートカットを検索</label>' +
+      '<input id="shortcut-search" class="search-bar" type="search" placeholder="例：コピー / Ctrl+C / ブラウザ" autocomplete="off" value="' +
+      escapeHtml(state.search) + '">' +
+      '<div class="panel" style="padding:0;overflow:hidden"><table class="list-table"><thead><tr><th>操作</th><th>分野</th><th>' +
+      (state.os === "mac" ? "Mac" : "Windows") + ' のキー</th><th>練習</th></tr></thead><tbody>' +
+      items.map(item => '<tr><td><strong>' + item.title + '</strong><br>' + status(item) + '</td><td>' +
+        CATEGORIES.find(c => c.id === item.category)?.label + '</td><td>' + keycaps(keysFor(item)) +
+        '</td><td><button class="btn secondary small" data-go-practice="' + item.id + '">練習</button></td></tr>').join("") +
+      '</tbody></table>' + (!items.length ? '<div class="empty">一致する操作が見つかりませんでした。</div>' : "") +
+      '</div><p class="notice" style="margin-top:14px">' + items.length + ' / ' + SHORTCUTS.length +
+      ' 件表示。ショートカットは利用するアプリ・OSの設定によって異なる場合があります。</p>';
+  }
+  function renderGame() {
+    const item = BY_ID[state.gameQuestion] || gamePool[0];
+    const complete = state.gameStep >= 5;
+    const moving = state.gameJump ? " jump" : "";
+    return heading("CAT RUN", "ネコと歩く5問の小さなコース。ショートカットを思い出して、障害物を越えましょう。", "MINI GAME") +
+      '<section class="training-panel"><div class="game-score"><span class="overline">MONOCHROME CAT RUN</span>' +
+      '<b>' + state.gameStep + ' <small>/ 5</small></b></div>' +
+      '<div class="progress-track"><span style="width:' + (state.gameStep / 5 * 100) + '%"></span></div>' +
+      '<div class="cat-stage" aria-label="ネコの進行状況 ' + state.gameStep + ' / 5">' +
+      '<span class="cat-stage-label">CAT / 01</span><div class="cat-ground"></div>' +
+      '<div class="cat-sprite' + moving + '" style="--steps:' + state.gameStep + '">' + catSvg() + '</div>' +
+      (complete ? "" : '<div class="cat-obstacle" aria-hidden="true"></div>') +
+      '<div class="cat-flag" aria-hidden="true"></div></div>' +
+      (complete ?
+        '<div class="game-prompt"><div class="overline">COURSE CLEAR</div><h2>ゴール！ おつかれさま。</h2>' +
+          '<p>ネコも満足そうです。短い復習を、また明日。</p></div>' :
+        '<div class="game-prompt"><div class="overline">NEXT SHORTCUT</div><h2>' + item.title + '</h2>' +
+          (state.gameHint ? keycaps(keysFor(item)) : '<p>どのキーを押す？</p>') +
+          '<div class="feedback ' + (state.gameFeedback.startsWith("正解") ? "success" : "") + '" role="status">' +
+          (state.gameFeedback || "キーを押すとネコが進みます。時間制限はありません。") + '</div></div>') +
+      '<div class="game-controls">' +
+      (complete ? '<button class="btn" data-game-restart>もう一度あそぶ ↺</button>' :
+        (!state.gameHint ? '<button class="btn secondary" data-hint="game">キーを見る</button>' : "") +
+        '<button class="btn secondary" data-mark="game">自分で確認して進む</button>') +
+      '</div><div class="training-bottom"><span class="overline">音なし・タイム制限なし</span>' +
+      '<button class="text-link" data-view="practice">通常練習に戻る</button></div></section>' +
+      '<p class="notice" style="max-width:760px;margin:16px auto">ゲームの自動判定には、ブラウザで取得しやすい基本操作のみを使用します。端末やブラウザで取得できない場合は自己確認で進めます。</p>';
+  }
+  function render() {
+    for (const btn of document.querySelectorAll(".nav-btn")) {
+      btn.classList.toggle("active", btn.dataset.view === state.view);
+      if (btn.dataset.view === state.view) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    }
+    main.innerHTML = ({
+      home: renderHome,
+      tree: renderTree,
+      practice: renderPractice,
+      library: renderLibrary,
+      game: renderGame
+    })[state.view]();
+    if (state.view === "practice") document.getElementById("key-capture")?.focus({ preventScroll: true });
+  }
+  function setView(view) {
+    if (!["home", "tree", "practice", "library", "game"].includes(view)) return;
+    state.view = view;
+    history.replaceState(null, "", "#" + view);
+    render();
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  function startPractice(id) {
+    const item = BY_ID[id] || SHORTCUTS[0];
+    state.question = item.id;
+    state.practiceCategory = item.category;
+    state.hint = false;
+    state.done = false;
+    state.feedback = "";
+    state.feedbackType = "";
+    setView("practice");
+  }
+  function nextPractice() {
+    const candidates = SHORTCUTS.filter(item => item.category === state.practiceCategory);
+    const next = chooseNext(candidates, state.progress, state.question) || SHORTCUTS[0];
+    startPractice(next.id);
+  }
+  function recordPractice(kind) {
+    if (state.done) return;
+    state.progress = record(state.progress, state.question, kind, new Date().toISOString());
+    persist();
+    if (kind === "wrong") {
+      state.feedback = "惜しい！ 違うキーです。もう一度試してみましょう。";
+      state.feedbackType = "error";
+    } else {
+      state.done = true;
+      state.hint = true;
+      state.feedback = kind === "correct" ? "正解！ 指がちゃんと覚えています。" :
+        "自己確認を記録しました。次は実際の操作でも試してみましょう。";
+      state.feedbackType = "success";
+    }
+    render();
+  }
+  function gameAdvance(isAuto) {
+    if (state.gameStep >= 5) return;
+    state.progress = record(state.progress, state.gameQuestion, isAuto ? "correct" : "manual", new Date().toISOString());
+    persist();
+    state.gameStep++;
+    state.gameJump = true;
+    state.gameFeedback = isAuto ? "正解！ ネコが進みました。" : "自分で確認して、ネコが進みました。";
+    const next = chooseNext(gamePool, state.progress, state.gameQuestion);
+    if (next) state.gameQuestion = next.id;
+    state.gameHint = false;
+    render();
+    window.setTimeout(() => {
+      state.gameJump = false;
+      document.querySelector(".cat-sprite")?.classList.remove("jump");
+    }, 500);
+  }
+  main.addEventListener("click", event => {
+    const btn = event.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.view) setView(btn.dataset.view);
+    else if (btn.dataset.category) {
+      state.category = btn.dataset.category;
+      state.selected = SHORTCUTS.find(x => x.category === state.category)?.id || "copy";
+      setView("tree");
+    } else if (btn.dataset.node) {
+      state.selected = btn.dataset.node;
+      render();
+    } else if (btn.dataset.goPractice) startPractice(btn.dataset.goPractice);
+    else if (btn.dataset.next) nextPractice();
+    else if (btn.dataset.hint === "practice") { state.hint = true; render(); }
+    else if (btn.dataset.hint === "game") { state.gameHint = true; render(); }
+    else if (btn.dataset.mark === "practice") recordPractice("manual");
+    else if (btn.dataset.mark === "game") gameAdvance(false);
+    else if (btn.hasAttribute("data-game-restart")) {
+      state.gameStep = 0;
+      state.gameHint = false;
+      state.gameFeedback = "";
+      state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+      render();
+    }
+  });
+  main.addEventListener("input", event => {
+    if (event.target.id !== "shortcut-search") return;
+    state.search = event.target.value;
+    const at = event.target.selectionStart;
+    render();
+    const input = document.getElementById("shortcut-search");
+    input?.focus();
+    try { input?.setSelectionRange(at, at); } catch {}
+  });
+  document.querySelector(".main-nav").addEventListener("click", event => {
+    const button = event.target.closest("[data-view]");
+    if (button) setView(button.dataset.view);
+  });
+  document.querySelector(".brand").addEventListener("click", event => {
+    event.preventDefault();
+    setView("home");
+  });
+  window.addEventListener("hashchange", () => {
+    const view = location.hash.slice(1);
+    if (["home", "tree", "practice", "library", "game"].includes(view)) setView(view);
+  });
+  osSelect.addEventListener("change", () => {
+    state.os = osSelect.value === "mac" ? "mac" : "win";
+    try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
+    render();
+  });
+  document.addEventListener("keydown", event => {
+    if (!["practice", "game"].includes(state.view) || event.repeat || event.isComposing) return;
+    const tag = event.target?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || event.target?.isContentEditable) return;
+    const item = state.view === "practice" ? BY_ID[state.question] : BY_ID[state.gameQuestion];
+    if (!item || !item.auto || (state.view === "practice" && state.done) ||
+      (state.view === "game" && state.gameStep >= 5)) return;
+    if (matchesShortcut(event, item, state.os)) {
+      event.preventDefault();
+      if (state.view === "practice") recordPractice("correct");
+      else gameAdvance(true);
+      return;
+    }
+    // Intercept only our safe training letters; never trap close/reload/print/system shortcuts.
+    const key = String(event.key || "").toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && ["c", "v", "x", "z", "a", "b"].includes(key) &&
+      !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (state.view === "practice") recordPractice("wrong");
+      else { state.gameFeedback = "そのキーではありません。答えを見ても大丈夫です。"; render(); }
+    }
+  });
+  state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+  render();
+})();
