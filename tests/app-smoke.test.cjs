@@ -295,3 +295,17 @@ test("daily session exits when OS changes",()=>{
  const ui=startApp();ui.click({daily:"start"});ui.osSelect.value="mac";ui.handlers["os:change"]();
  assert.doesNotMatch(ui.main.innerHTML,/今日の練習 1 \/ 5/);
 });
+
+test("tree separates mixed evidence from physical and shows review cues",()=>{
+ let p=core.initialProgress();
+ for(const d of ["2026-12-10","2026-12-10","2026-12-11"])p=core.record(p,"copy","correct",d);
+ for(const [k,d] of [["virtual","2026-12-10"],["manual","2026-12-10"],["manual","2026-12-11"],["virtual","2026-12-11"],["manual","2026-12-12"]])p=core.record(p,"copy",k,d);
+ const ui=startApp(true,"#tree",[["shortcut-cat-v2",JSON.stringify({version:2,win:p,mac:core.initialProgress(),legacy:core.initialProgress()})]]);
+ assert.match(ui.main.innerHTML,/画面・自己確認で熟達/);
+ assert.match(ui.main.innerHTML,/実キー習得 1 \/ 6/);
+ assert.match(ui.main.innerHTML,/回答方法別の記録/);
+ assert.match(ui.main.innerHTML,/復習時期/);
+ ui.osSelect.value="mac";ui.handlers["os:change"]();
+ assert.match(ui.main.innerHTML,/実キー習得 0 \/ 6/);
+ assert.doesNotMatch(ui.main.innerHTML,/画面・自己確認で熟達/);
+});

@@ -147,6 +147,17 @@
     if (stat.correct >= 3 || ((stat.manual + (stat.virtual || 0)) >= 3 && stat.manualDays && stat.manualDays.length >= 2)) return 2;
     return 1;
   }
+  // Keep historical level thresholds; describe the evidence supporting them separately.
+  function skillEvidence(progress,id) {
+    const s=progress?.items?.[id];
+    if(!s?.attempts)return {level:0,physical:0,alternative:0,kind:"none",correct:0,virtual:0,manual:0};
+    const correct=s.correct||0,virtual=s.virtual||0,manual=s.manual||0;
+    const physical=correct>=5 && s.streak>=3 && (s.days||[]).length>=2 ? 3 : correct>=3 ? 2 : correct>0?1:0;
+    const alternative=virtual+manual>=5 && (s.manualDays||[]).length>=3 ? 3 :
+      virtual+manual>=3 && (s.manualDays||[]).length>=2 ? 2 : virtual+manual>0?1:0;
+    const kind=virtual&&manual?"mixed":virtual?"virtual":manual?"manual":"none";
+    return {level:level(progress,id),physical,alternative,kind,correct,virtual,manual};
+  }
   function chooseNext(items, progress, excludeId) {
     const candidates = items.filter(item => item.id !== excludeId);
     if (!candidates.length) return items[0] || null;
@@ -181,5 +192,5 @@
     return items.map(item=>({item,...reviewInfo(progress,item.id,today)}))
       .filter(x=>x.state!=="later").sort((a,b)=>priority(a)-priority(b)||a.due.localeCompare(b.due)).slice(0,Math.max(0,limit));
   }
-  return { reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  return { skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });
