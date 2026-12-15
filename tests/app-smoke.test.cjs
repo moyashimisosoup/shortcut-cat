@@ -309,3 +309,16 @@ test("tree separates mixed evidence from physical and shows review cues",()=>{
  assert.match(ui.main.innerHTML,/実キー習得 0 \/ 6/);
  assert.doesNotMatch(ui.main.innerHTML,/画面・自己確認で熟達/);
 });
+
+test("skill list supports 30 operations, filters, reset and tree detail",()=>{
+ const ui=startApp(true,"#skills");const count=()=> (ui.main.innerHTML.match(/data-skill-id=/g)||[]).length;
+ assert.match(ui.main.innerHTML,/スキル一覧/);assert.equal(count(),30);
+ ui.handlers["main:change"]({target:{id:"skill-category",value:"browser"}});assert.equal(count(),6);
+ ui.handlers["main:change"]({target:{id:"skill-filter",value:"physical"}});assert.match(ui.main.innerHTML,/条件に合うスキルがありません/);
+ ui.click({skillReset:"true"});assert.equal(count(),30);
+ ui.handlers["main:input"]({target:{id:"skill-query",value:"Ctrl+C",selectionStart:6}});assert.equal(count(),1);
+ ui.click({skillDetail:"copy"});assert.match(ui.main.innerHTML,/学びの地図/);assert.match(ui.main.innerHTML,/回答方法別の記録/);
+ ui.click({view:"skills"});assert.equal(count(),1);
+ ui.osSelect.value="mac";ui.handlers["os:change"]();assert.match(ui.main.innerHTML,/条件に合うスキルがありません/);
+ assert.equal(ui.storage.get("shortcut-cat-v2"),undefined);
+});
