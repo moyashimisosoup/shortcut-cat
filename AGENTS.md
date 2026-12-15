@@ -3,7 +3,7 @@
 - APP-ID: APP-032（全体台帳への正式登録を基準とする）
 - 正本: この公開GitHubリポジトリ。App Factory申請: https://github.com/moyashimisosoup/app-factory/issues/21
 - 主目的: Windows/macOSのショートカットキーを学習・定着させる。ゲームは復習を支える補助機能。
-- 現段階: Web試作v0.5 main統合・CI/Pages成功。v0.7 復習計画はmain統合、v0.8 回答根拠の表示はPR検証、Windows/Mac/iPhone実機検収待ち。
+- 現段階: Web試作v0.8 main統合、v0.9 スキル一覧はPR検証。Windows/Mac/iPhone実機検収待ち。
 
 ## 設計原則
 1. スキルツリー、操作解説、実キー入力判定、反復復習を優先。ゲーム要素はいつでも無効化可能。

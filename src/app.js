@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS } = core;
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -20,7 +20,7 @@
     osChosen: Boolean(readOS()),
     catMotion: "",
     catMotionToken: 0,
-    view: ["home", "tree", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
+    view: ["home", "tree", "skills", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
     progress: profiles[readOS() || "win"],
     category: "basic",
     selected: "copy",
@@ -28,6 +28,7 @@
     practiceCategory: "basic",
     dailyQueue: [], dailyIndex: 0,
     search: "",
+    skillQuery: "", skillCategory: "all", skillFilter: "all",
     hint: false,
     done: false,
     feedback: "",
@@ -239,7 +240,7 @@
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
       legacySummary() + reviewPanel() +
-      '<div class="section-heading"><h2>スキルを選ぶ</h2><button class="text-link" data-view="tree">ツリー全体を見る →</button></div>' +
+      '<div class="section-heading"><h2>スキルを選ぶ</h2><div class="skill-home-links"><button class="text-link" data-view="tree">ツリーを見る →</button><button class="text-link" data-view="skills">全スキル一覧 →</button></div></div>' +
       '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
         const group = SHORTCUTS.filter(x => x.category === cat.id);
         const mastered = group.filter(x => progressFor(x) >= 2).length;
@@ -251,6 +252,36 @@
       '<div class="panel"><div class="overline">CAT RUN</div><h3>ネコの散歩も、ショートカットで。</h3>' +
       '<p>正しいキーを押すとネコが少しずつゴールへ。タイム制限はありません。</p>' +
       '<button class="btn secondary" data-view="game">ネコと練習する →</button></div>';
+  }
+  function skillViewSwitch(active) {
+    return '<div class="skill-view-switch" role="group" aria-label="スキルの表示方法">'+
+      [["tree","スキルツリー"],["skills","スキル一覧"]].map(([view,label])=>
+        '<button class="btn small '+(view===active?"":"secondary")+'" data-view="'+view+'" aria-pressed="'+(view===active)+'">'+label+'</button>').join("")+'</div>';
+  }
+  function renderSkillList() {
+    const today=localDay(),all=SHORTCUTS.length;
+    const filters=[["all","すべて"],["new","未学習"],["learning","練習中"],["learned","習得・熟達"],["physical","実キー習得"],["alternate","画面・自己確認で習得"],["due","復習時期"],["weak","苦手候補"]];
+    const categories=[["all","全分野"],...CATEGORIES.map(c=>[c.id,c.label])];
+    const options=(pairs,current)=>pairs.map(([key,label])=>'<option value="'+key+'"'+(key===current?" selected":"")+'>'+escapeHtml(label)+'</option>').join("");
+    const items=skillList(state.progress,state.os,today,{category:state.skillCategory,filter:state.skillFilter,query:state.skillQuery});
+    const rows=items.map(item=>{
+      const review=reviewInfo(state.progress,item.id,today);
+      return '<article class="skill-list-row" data-skill-id="'+item.id+'"><div class="skill-list-name"><small>'+escapeHtml(CATEGORIES.find(c=>c.id===item.category)?.label)+'</small><h3>'+escapeHtml(item.title)+'</h3><span class="skill-tags">'+status(item)+reviewBadge(item)+'</span></div>'+
+        '<div class="skill-list-keys">'+keycaps(keysFor(item))+'</div>'+
+        '<div class="skill-list-review"><small>復習の目安</small><span>'+escapeHtml(review.state==="new"?"未学習":review.state==="due"?"今日":review.due||"未設定")+'</span></div>'+
+        '<div class="skill-list-actions"><button class="btn secondary small" data-skill-detail="'+item.id+'">ツリーで見る</button><button class="btn small" data-go-practice="'+item.id+'">練習</button></div></article>';
+    }).join("");
+    return heading("スキル一覧","全分野の学習状況をまとめて確認。操作名・キー・習熟度から探して練習できます。","SKILL LIST")+
+      skillViewSwitch("skills")+
+      '<section class="panel skill-list-controls" aria-label="スキル一覧の絞り込み">'+
+      '<label for="skill-query">検索<input id="skill-query" type="text" class="search-bar" autocomplete="off" placeholder="コピー / '+(state.os==="mac"?"⌘+C":"Ctrl+C")+'" value="'+escapeHtml(state.skillQuery)+'"></label>'+
+      '<label for="skill-category">分野<select id="skill-category">'+options(categories,state.skillCategory)+'</select></label>'+
+      '<label for="skill-filter">学習状況<select id="skill-filter">'+options(filters,state.skillFilter)+'</select></label>'+
+      '<button class="btn secondary small" data-skill-reset="true">絞り込み解除</button></section>'+
+      '<div class="section-heading"><h2>'+(state.os==="mac"?"Mac":"Windows")+' のスキル</h2><span role="status" aria-live="polite" class="badge">'+items.length+' / '+all+' 件表示</span></div>'+
+      '<div class="tree-legend"><span>✓ 実キー</span><span>◇ 画面・自己確認</span><span>↻ 復習・苦手</span></div>'+
+      '<section class="skill-list" aria-label="学習状況一覧">'+(rows||'<p class="panel empty">条件に合うスキルがありません。絞り込みを変更してください。</p>')+'</section>'+
+      '<p class="notice">学習状況の条件は重複することがあります。操作を調べる場合は、<button class="text-link" data-view="library">ショートカット辞典</button>も使えます。</p>';
   }
   function renderTree() {
     const cat = CATEGORIES.find(x => x.id === state.category) || CATEGORIES[0];
@@ -278,7 +309,7 @@
       }).join("") + '</div></div>'
     ).join('<div class="tree-connector" aria-hidden="true"><span></span></div>');
     return heading("学びの地図", "つながりをたどりながらショートカットを覚えます。順番は自由で、どの項目からでも練習できます。", "SKILL TREE") +
-      '<div class="layout-aside"><aside class="side-menu" aria-label="スキルの分野">' +
+      skillViewSwitch("tree") + '<div class="layout-aside"><aside class="side-menu" aria-label="スキルの分野">' +
       CATEGORIES.map(c => '<button class="side-btn ' + (c.id === cat.id ? "active" : "") +
         '" data-category="' + c.id + '">' + c.icon + "　" + c.label + '<small class="side-progress">'+SHORTCUTS.filter(x=>x.category===c.id && progressFor(x)>=2).length+' / 6</small></button>').join("") + '</aside><section>' +
       '<div class="section-heading" style="margin-top:0"><div><h2>' + cat.label + '</h2><p>' + cat.description +
@@ -549,14 +580,16 @@
   }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
-      btn.classList.toggle("active", btn.dataset.view === state.view);
-      if (btn.dataset.view === state.view) btn.setAttribute("aria-current", "page");
+      const active=btn.dataset.view===state.view || (btn.dataset.view==="tree"&&state.view==="skills");
+      btn.classList.toggle("active",active);
+      if(active) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
     }
     if (!state.osChosen) { main.innerHTML = renderOSChoice(); return; }
     main.innerHTML = ({
       home: renderHome,
       tree: renderTree,
+      skills: renderSkillList,
       practice: renderPractice,
       library: renderLibrary,
       game: renderGame,
@@ -567,7 +600,7 @@
     else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
-    if (!["home", "tree", "practice", "library", "game", "guide"].includes(view)) return;
+    if (!["home", "tree", "skills", "practice", "library", "game", "guide"].includes(view)) return;
     if (view !== state.view) {
       if (view !== "practice") {state.dailyQueue = []; state.dailyIndex = 0;}
       safeUnlock(); state.captureEnabled = true;
@@ -674,6 +707,12 @@
     } else if (btn.dataset.node) {
       state.selected = btn.dataset.node;
       render();
+    } else if (btn.dataset.skillReset) {
+      state.skillQuery="";state.skillCategory="all";state.skillFilter="all";render();
+      document.querySelector("[data-skill-reset]")?.focus({preventScroll:true});
+    } else if (btn.dataset.skillDetail && Object.hasOwn(BY_ID,btn.dataset.skillDetail)) {
+      const item=BY_ID[btn.dataset.skillDetail];state.category=item.category;state.selected=item.id;setView("tree");
+      document.querySelector('[data-node="'+item.id+'"]')?.focus({preventScroll:true});
     } else if (btn.dataset.daily === "start") startDaily();
     else if (btn.dataset.goPractice) startPractice(btn.dataset.goPractice);
     else if (btn.dataset.next) nextPractice();
@@ -690,17 +729,26 @@
     }
   });
   main.addEventListener("change", event => {
-    if (event.target.id === "import-file") importProgress(event.target.files?.[0]);
+    const {id,value}=event.target;
+    if(id==="import-file")importProgress(event.target.files?.[0]);
+    else if(state.view==="skills"&&id==="skill-category"&&(value==="all"||CATEGORIES.some(c=>c.id===value))){
+      state.skillCategory=value;render();document.getElementById(id)?.focus();
+    }else if(state.view==="skills"&&id==="skill-filter"&&SKILL_FILTERS.includes(value)){
+      state.skillFilter=value;render();document.getElementById(id)?.focus();
+    }
   });
-  main.addEventListener("input", event => {
-    if (event.target.id !== "shortcut-search") return;
-    state.search = event.target.value;
-    const at = event.target.selectionStart;
-    render();
-    const input = document.getElementById("shortcut-search");
-    input?.focus();
-    try { input?.setSelectionRange(at, at); } catch {}
-  });
+  function updateSearch(event){
+    const id=event.target.id;
+    if(!["shortcut-search","skill-query"].includes(id)||event.isComposing)return;
+    const key=id==="skill-query"?"skillQuery":"search";
+    if(state[key]===event.target.value)return;
+    state[key]=event.target.value;
+    const at=event.target.selectionStart;render();
+    const input=document.getElementById(id);input?.focus();
+    try{input?.setSelectionRange(at,at);}catch{}
+  }
+  main.addEventListener("input",updateSearch);
+  main.addEventListener("compositionend",updateSearch);
   document.querySelector(".main-nav").addEventListener("click", event => {
     const button = event.target.closest("[data-view]");
     if (button) setView(button.dataset.view);
@@ -711,7 +759,7 @@
   });
   window.addEventListener("hashchange", () => {
     const view = location.hash.slice(1);
-    if (["home", "tree", "practice", "library", "game", "guide"].includes(view)) setView(view);
+    if (["home", "tree", "skills", "practice", "library", "game", "guide"].includes(view)) setView(view);
   });
   osSelect.addEventListener("change", () => selectOS(osSelect.value));
   function stopOnLoss() {

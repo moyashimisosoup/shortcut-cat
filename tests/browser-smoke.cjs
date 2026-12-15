@@ -65,6 +65,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator(".skill-tree-node").count(),6);
   await page.locator('[data-node="paste"]').click();
   assert.match(await page.locator(".skill-detail h2").innerText(),/貼り付け/);
+  await page.locator('.skill-view-switch [data-view="skills"]').click();
+  assert.equal(await page.locator(".skill-list-row").count(),30);
+  await page.locator("#skill-category").selectOption("browser");
+  assert.equal(await page.locator(".skill-list-row").count(),6);
+  await page.locator("[data-skill-reset]").click();
+  await page.locator("#skill-query").fill("⌘+C");
+  assert.equal(await page.locator(".skill-list-row").count(),1);
+  await page.locator('[data-skill-detail="copy"]').click();
+  assert.match(await page.locator(".skill-detail h2").innerText(),/コピー/);
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();
@@ -80,6 +89,14 @@ const server=http.createServer((req,res)=>{
   await mobile.locator(".skill-evidence").waitFor();
   const treeWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
   assert.ok(treeWidth.s<=treeWidth.w+1,JSON.stringify(treeWidth));
+  await mobile.locator('.skill-view-switch [data-view="skills"]').click();
+  assert.equal(await mobile.locator(".skill-list-row").count(),30);
+  const listWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
+  assert.ok(listWidth.s<=listWidth.w+1,JSON.stringify(listWidth));
+  await mobile.locator("#skill-filter").selectOption("new");
+  assert.equal(await mobile.locator(".skill-list-row").count(),29);
+  await mobile.locator('[data-skill-id="copy"] [data-go-practice]').click();
+  await mobile.locator(".training-panel").waitFor();
   console.log("Chromium browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

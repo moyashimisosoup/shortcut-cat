@@ -192,5 +192,18 @@
     return items.map(item=>({item,...reviewInfo(progress,item.id,today)}))
       .filter(x=>x.state!=="later").sort((a,b)=>priority(a)-priority(b)||a.due.localeCompare(b.due)).slice(0,Math.max(0,limit));
   }
-  return { skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  const SKILL_FILTERS=["all","new","learning","learned","physical","alternate","due","weak"];
+  function skillList(progress,os,today,options={}) {
+    const category=options.category||"all",filter=options.filter||"all";
+    const normalize=v=>String(v||"").normalize("NFKC").toLocaleLowerCase().replace(/\s+/g,"");
+    const q=normalize(options.query);
+    return SHORTCUTS.filter(item=>{
+      const e=skillEvidence(progress,item.id),review=reviewInfo(progress,item.id,today);
+      if(category!=="all"&&item.category!==category)return false;
+      if(!SKILL_FILTERS.includes(filter))return false;
+      const matches={all:true,new:e.level===0,learning:e.level===1,learned:e.level>=2,physical:e.physical>=2,alternate:e.alternative>=2,due:review.state==="due",weak:review.weak};
+      return matches[filter]&&(!q||[item.title,item.description,os==="mac"?item.mac:item.win,CATEGORIES.find(c=>c.id===item.category)?.label].some(v=>normalize(v).includes(q)));
+    });
+  }
+  return { skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });

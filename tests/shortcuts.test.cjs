@@ -158,3 +158,15 @@ test("one screen answer and several manual answers are not screen-only mastery",
  p=core.record(p,"copy","manual","2026-12-11");
  const e=core.skillEvidence(p,"copy");assert.equal(e.kind,"mixed");assert.equal(e.physical,0);assert.equal(e.alternative,2);
 });
+
+test("skill list filters category, evidence and selected OS",()=>{
+ let p=core.initialProgress();
+ for(let i=0;i<3;i++)p=core.record(p,"copy","correct","2026-12-10");
+ p=core.record(p,"paste","wrong","2026-12-15");
+ const list=(options={},os="win")=>core.skillList(p,os,"2026-12-15",options).map(x=>x.id);
+ assert.equal(list().length,30);assert.equal(list({category:"basic"}).length,6);
+ assert.deepEqual(list({filter:"physical"}),["copy"]);assert.deepEqual(list({filter:"weak"}),["paste"]);
+ assert.deepEqual(list({filter:"due"}),["copy","paste"]);assert.equal(list({filter:"new"}).length,28);
+ assert.deepEqual(list({query:"Ｃｔｒｌ ＋ Ｃ"}),["copy"]);assert.deepEqual(list({query:"⌘+C"}),[]);
+ assert.deepEqual(list({query:"⌘+C"},"mac"),["copy"]);assert.deepEqual(list({category:"browser",filter:"physical"}),[]);
+});
