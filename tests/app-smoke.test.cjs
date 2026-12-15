@@ -26,6 +26,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
   const context = {
     window: {
       ShortcutCatCore: core,
+      confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
       setTimeout() { return 1; },
@@ -216,8 +217,8 @@ test("OS history is isolated, switching resets CAT RUN, and reload preserves eac
   assert.match(ui.main.innerHTML,/0 <small>\/ 5<\/small>/);
   const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
   assert.equal(saved.win.items.copy.correct,1);
-  assert.equal(saved.mac.items.copy.correct,1);
-  assert.equal(saved.mac.items.paste.correct,1);
+  assert.equal(saved.mac.items.copy.correct,2);
+  assert.equal(saved.win.items.paste,undefined);
   const reopened=startApp(true,"#home",Array.from(ui.storage));
   assert.match(reopened.main.innerHTML,/Windows の習得状況/);
 });
@@ -248,4 +249,30 @@ test("IME process events never create incorrect answers",()=>{
   const ui=startApp();ui.click({goPractice:"copy"});
   ui.key("x",{keyCode:229});ui.key("x",{isComposing:true});
   assert.equal(ui.storage.get("shortcut-cat-v2"),undefined);
+});
+
+test("v1 backup imports only into legacy without replacing OS history",async()=>{
+  const ui=startApp();ui.click({goPractice:"copy"});ui.key("c");
+  const backup={app:"shortcut-cat",version:1,os:"mac",progress:{version:1,items:{copy:{attempts:9,correct:9}}}};
+  ui.handlers["main:change"]({target:{id:"import-file",files:[{size:100,text:async()=>JSON.stringify(backup)}]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.deepEqual(saved.mac.items,{});
+  assert.equal(saved.legacy.items.copy.correct,9);
+  assert.equal(ui.storage.get("shortcut-cat-os"),"win");
+});
+test("v2 backup restores both profiles and selection",async()=>{
+  const ui=startApp();
+  const backup={app:"shortcut-cat",version:2,os:"mac",profiles:{version:2,
+    win:core.record(core.initialProgress(),"copy","correct","2026-12-15"),
+    mac:core.record(core.initialProgress(),"paste","correct","2026-12-15"),
+    legacy:core.initialProgress()}};
+  ui.handlers["main:change"]({target:{id:"import-file",files:[{size:100,text:async()=>JSON.stringify(backup)}]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.equal(saved.mac.items.paste.correct,1);
+  assert.equal(ui.storage.get("shortcut-cat-os"),"mac");
+  assert.match(ui.main.innerHTML,/Mac の習得状況/);
 });
