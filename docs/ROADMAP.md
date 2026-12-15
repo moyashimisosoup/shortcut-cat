@@ -71,3 +71,9 @@ Windows/Macショートカットの体系的な学習を主目的とする。ス
 - [猫の静止デザイン10案と選定基準](CAT_DESIGN_OPTIONS.md)：採用案は未決定。先に比較原画を作る。
 - [実装タスク V05-01〜10 と受入基準](V05_IMPLEMENTATION_PLAN.md)：初回OS選択、Enter、通常画面での入力、安全な予約キー対策、画面入力の拡大を優先。
 - v0.4の根拠：[PR #5](https://github.com/moyashimisosoup/shortcut-cat/pull/5)・[main CI](https://github.com/moyashimisosoup/shortcut-cat/actions/runs/48559483004)・[Pages](https://github.com/moyashimisosoup/shortcut-cat/actions/runs/48559482706)。v0.5設計保存はアプリ本体の変更を含まない。
+
+## v0.6 A1: OS別学習管理（PR検証段階）
+- Windows/Macの習熟度・CAT RUNを独立。旧v1はOS不明の別枠として表示し、元のlocalStorageは変更しない。
+- v2バックアップは両OSと旧版を含む。v1復元は旧版枠のみ。明示確認なしに置換しない。破損・別タブの保存変更を検出したら上書きを停止する（別タブの同時書込みを完全に排他する仕組みではない）。
+- 旧版のOS帰属は推測しない。新規OS別集計はゼロから。C08原画・Runtime・素材は未変更。CI、Pages、物理実機の結果は別途確認。
+- 次: 苦手項目・復習の優先度、入力方式の明確化、PIXEL固定版再評価。PR #8は隔離試験のまま。
