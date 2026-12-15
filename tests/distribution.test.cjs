@@ -118,3 +118,10 @@ test("C08 fixed original, sprite atlas and delivery references",()=>{
  assert.ok(text("sw.js").includes("./assets/cat-c08-atlas.png"));
  assert.ok(text("index.html").includes("assets/cat-c08-atlas.png"));
 });
+
+test("PWA icons are exact integer-scale renderings of the C08 original",()=>{
+ const icons=require("../tools/build-c08-icons.cjs")();
+ for(const icon of icons)assert.deepEqual(get(icon.path),Buffer.from(icon.bytes));
+ const sw=text("sw.js");
+ assert.ok(sw.includes("./icons/icon-192.png")&&sw.includes("./icons/icon-512.png"));
+});

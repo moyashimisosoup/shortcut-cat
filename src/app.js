@@ -18,6 +18,7 @@
   const state = {
     os: readOS() || "win",
     osChosen: Boolean(readOS()),
+    offlineStatus:"checking",
     catMotion: "",
     catMotionToken: 0,
     view: ["home", "tree", "skills", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
@@ -517,7 +518,10 @@
       '<label class="backup-import-label" for="import-file">バックアップを読み込む（現在の学習記録は置き換えられます）</label>' +
       '<input type="file" id="import-file" accept=".json,application/json">' + legacySummary() +
       '</section>' +
-      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。バックアップファイルはご自身で管理してください。</p>';
+      '<section class="panel offline-panel" style="margin-top:18px"><h3>オフラインで使う</h3><p role="status">'+
+      ({checking:"オフライン準備状況を確認しています。",ready:"このページはオフライン用キャッシュの制御下にあります。",unavailable:"この環境ではオフライン準備を確認できません。",error:"オフライン準備に失敗しました。オンラインで開き直してください。"})[state.offlineStatus]+
+      '</p><p>初回はネット接続が必要です。ブラウザによるキャッシュ削除や端末設定によっては再接続が必要になります。</p></section>'+
+      '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。バックアップファイルはご自身で管理してください。</p>';
   }
   async function shareLink() {
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -855,11 +859,20 @@
     flash("Shortcut Catを追加しました。");
     if (state.view === "guide") render();
   });
-  if (typeof navigator !== "undefined" && navigator.serviceWorker && location.protocol === "https:") {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    });
+  function offlineStatus(value){
+    if(state.offlineStatus===value)return;
+    state.offlineStatus=value;
+    if(state.view==="guide")render();
   }
+  if(typeof navigator!=="undefined" && navigator.serviceWorker && (location.protocol==="https:"||window.isSecureContext===true)){
+    const worker=navigator.serviceWorker;
+    const update=()=>offlineStatus(worker.controller?"ready":"checking");
+    worker.addEventListener("controllerchange",update);
+    update();
+    window.addEventListener("load",()=>{
+      worker.register("./sw.js").then(()=>worker.ready).then(update).catch(()=>offlineStatus("error"));
+    });
+  }else offlineStatus("unavailable");
     state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
   render();
 })();
