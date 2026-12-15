@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion } = core;
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -21,13 +21,13 @@
     offlineStatus:"checking",
     catMotion: "",
     catMotionToken: 0,
-    view: ["home", "tree", "skills", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
+    view: ["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
     progress: profiles[readOS() || "win"],
     category: "basic",
     selected: "copy",
     question: "copy",
     practiceCategory: "basic",
-    dailyQueue: [], dailyIndex: 0, queueOrigin:"home", queueSkipped:0,
+    dailyQueue: [], dailyIndex: 0, queueOrigin:"home", scenarioId:"", scenarioAnswers:[],
     search: "",
     skillQuery: "", skillCategory: "all", skillFilter: "all", skillSort:"curriculum", skillLimit:5,
     hint: false,
@@ -241,6 +241,7 @@
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
       legacySummary() + reviewPanel() +
+      '<section class="panel" style="margin-top:18px"><h2>ショートカットをつなげて使う</h2><p>文章の複製や移動、タブの復元など、複数のキー操作を模擬作業で練習します。</p><button class="btn secondary" data-view="scenarios">模擬作業を見る →</button></section>'+
       '<div class="section-heading"><h2>スキルを選ぶ</h2><div class="skill-home-links"><button class="text-link" data-view="tree">ツリーを見る →</button><button class="text-link" data-view="skills">全スキル一覧 →</button></div></div>' +
       '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
         const group = SHORTCUTS.filter(x => x.category === cat.id);
@@ -420,13 +421,33 @@
     state.virtualKeys = [];
     recordPractice(ok ? "virtual" : "wrong");
   }
+  function renderScenarios(){
+    return heading("模擬作業","複数のショートカットをつなげて、よくある作業を練習します。実際のクリップボードやファイル、ブラウザのタブは変更しません。","WORK PRACTICE")+
+      '<div class="scenario-grid">'+SCENARIOS.map(s=>{
+        const result=state.progress.scenarioRuns?.[s.id];
+        return '<section class="panel scenario-card"><div class="overline">'+s.steps.length+' STEPS</div><h2>'+escapeHtml(s.title)+'</h2><p>'+escapeHtml(s.goal)+'</p>'+
+          '<p class="scenario-record">'+(result?'完了 '+result.runs+'回 · 全手順を実キー・ヒントなし '+result.physical+'回':'未実施')+'</p>'+
+          '<button class="btn" data-scenario="'+s.id+'">練習する →</button></section>';
+      }).join("")+'</div><p class="notice">教材内の状態は、回答した手順に合わせて変化します。画面入力や自己確認でも完了できます。全手順を実キー・ヒントなしの回数は、初回正解や実アプリでの操作成功を意味しません。各操作の学習記録とは別に完了回数を保存します。</p>';
+  }
+  function scenarioPanel(){
+    if(state.queueOrigin!=="scenarios"||!state.dailyQueue.length)return "";
+    const s=SCENARIO_BY_ID[state.scenarioId];if(!s)return "";
+    const completed=state.dailyIndex+(state.done?1:0),v=scenarioSnapshot(s.id,completed);
+    if(!v)return "";
+    const cell=(label,value,selected)=>'<div class="scenario-cell"><small>'+escapeHtml(label)+'</small><div class="scenario-text'+(selected?' scenario-selected':'')+'">'+escapeHtml(value||"（空）")+'</div></div>';
+    return '<section class="scenario-panel" aria-label="教材の作業状態"><div class="overline">SIMULATED WORKSPACE</div><h3>'+escapeHtml(s.title)+'</h3><p>'+escapeHtml(s.goal)+'</p>'+
+      '<div class="scenario-workspace">'+cell(s.labels[0],v.left,v.selected)+cell(s.labels[1],v.right,false)+'</div>'+
+      (v.buffer?'<small class="scenario-buffer">教材内のコピー内容：'+escapeHtml(v.buffer)+'</small>':'')+
+      '<p class="scenario-note" role="status">'+escapeHtml(v.note)+'</p><small>手順 '+completed+' / '+s.steps.length+' 完了 · 実際のアプリ操作は行いません</small></section>';
+  }
   function renderPractice() {
     const item = BY_ID[state.question] || SHORTCUTS[0];
     const auto = state.captureEnabled && practiceMode(item, state.keyboardLocked) === "physical";
     const hint = state.hint || state.done;
     return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
       '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
-      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">'+(state.queueOrigin==="skills"?"集中練習":"今日の練習")+' '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div><div class="training-center">' +
+      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">'+(state.queueOrigin==="scenarios"?"模擬作業":state.queueOrigin==="skills"?"集中練習":"今日の練習")+' '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div>'+scenarioPanel()+'<div class="training-center">' +
       catImage("practice-cat" + (state.catMotion ? " motion-" + state.catMotion : ""), state.catMotion || "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
@@ -441,6 +462,7 @@
       (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
       (state.done ? '<button class="btn" data-next="practice">'+(state.dailyQueue.length && state.dailyIndex===state.dailyQueue.length-1?"練習を終える":"次の問題へ")+' <kbd class="enter-hint">Enter ↵</kbd></button>' : "") +
       (state.dailyQueue.length&&state.queueOrigin==="skills"?'<button class="btn secondary" data-view="skills">一覧へ戻る</button>':'')+
+      (state.dailyQueue.length&&state.queueOrigin==="scenarios"?'<button class="btn secondary" data-view="scenarios">模擬作業へ戻る</button>':'')+
       '</div><div class="training-bottom"><span class="overline">30 SKILLS · NO TIMER</span>' +
       '<button class="text-link" data-view="tree">スキルツリーへ戻る</button></div></section>' +
       '<p class="notice" style="max-width:760px;margin:16px auto">キー入力による正解と「自分で確認」は区別して端末に保存します。操作によってはブラウザ側でキーを受け取れません。</p>';
@@ -615,6 +637,7 @@
       tree: renderTree,
       skills: renderSkillList,
       practice: renderPractice,
+      scenarios: renderScenarios,
       library: renderLibrary,
       game: renderGame,
       guide: renderGuide
@@ -624,7 +647,7 @@
     else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
-    if (!["home", "tree", "skills", "practice", "library", "game", "guide"].includes(view)) return;
+    if (!["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(view)) return;
     if (view !== state.view) {
       if (view !== "practice") {state.dailyQueue = []; state.dailyIndex = 0;}
       safeUnlock(); state.captureEnabled = true;
@@ -636,8 +659,14 @@
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  function startScenario(id){
+    if(!Object.hasOwn(SCENARIO_BY_ID,id))return;
+    const s=SCENARIO_BY_ID[id];
+    state.dailyQueue=[...s.steps];state.dailyIndex=0;state.queueOrigin="scenarios";state.scenarioId=id;state.scenarioAnswers=[];
+    startPractice(s.steps[0],false,true);
+  }
   function startDaily() {
-    state.queueOrigin="home"; state.queueSkipped=0;
+    state.queueOrigin="home"; state.scenarioId="";state.scenarioAnswers=[];
     state.dailyQueue = reviewPlan(SHORTCUTS,state.progress,localDay()).map(x=>x.item.id);
     state.dailyIndex = 0;
     if (!state.dailyQueue.length) { flash("今日の復習はありません。スキルツリーから自由に練習できます。"); return; }
@@ -646,7 +675,7 @@
   function startFocused() {
     const queue=focusedQueue(currentSkillList(),state.skillLimit);
     if(!queue.length)return;
-    state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin="skills";state.queueSkipped=0;
+    state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin="skills";state.scenarioId="";state.scenarioAnswers=[];
     startPractice(queue[0],false,true);
   }
   function startPractice(id, motion = false, keepDaily = false) {
@@ -667,7 +696,17 @@
     if (!state.done) return;
     if (state.dailyQueue.length) {
       state.dailyIndex++;
-      if (state.dailyIndex >= state.dailyQueue.length) {const origin=state.queueOrigin;setView(origin);flash(origin==="skills"?"集中練習を完了しました。":"今日の練習を1セット完了しました。");return;}
+      if (state.dailyIndex >= state.dailyQueue.length) {
+        const origin=state.queueOrigin;
+        let saved=true;
+        if(origin==="scenarios"){
+          const candidate=scenarioCompletion(state.progress,state.scenarioId,state.scenarioAnswers,localDay());
+          const next={...profiles,[state.os]:candidate};
+          saved=saveProfiles(next);if(saved){profiles=next;state.progress=candidate;}
+        }
+        setView(origin);
+        flash(origin==="scenarios"?(saved?"模擬作業を完了しました。":"模擬作業を完了しましたが、記録は保存できませんでした。"):origin==="skills"?"集中練習を完了しました。":"今日の練習を1セット完了しました。");return;
+      }
       startPractice(state.dailyQueue[state.dailyIndex],true,true);
       return;
     }
@@ -683,6 +722,7 @@
       state.feedback = "惜しい！ 違うキーです。もう一度試してみましょう。";
       state.feedbackType = "error";
     } else {
+      if(state.queueOrigin==="scenarios"&&state.dailyQueue.length)state.scenarioAnswers.push({id:state.question,kind,assisted:state.hint===true});
       state.done = true;
       state.hint = true;
       state.feedback = kind === "correct" ? "正解！ 指がちゃんと覚えています。" : kind === "virtual" ? "正解！ 画面入力として記録しました。" :
@@ -740,6 +780,7 @@
       render();
     } else if (btn.dataset.favorite) changeFavorite(btn.dataset.favorite);
     else if (btn.dataset.focused==="start"&&state.view==="skills") startFocused();
+    else if (btn.dataset.scenario&&state.view==="scenarios") startScenario(btn.dataset.scenario);
     else if (btn.dataset.skillReset) {
       state.skillQuery="";state.skillCategory="all";state.skillFilter="all";state.skillSort="curriculum";render();
       document.querySelector("[data-skill-reset]")?.focus({preventScroll:true});
@@ -796,7 +837,7 @@
   });
   window.addEventListener("hashchange", () => {
     const view = location.hash.slice(1);
-    if (["home", "tree", "skills", "practice", "library", "game", "guide"].includes(view)) setView(view);
+    if (["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(view)) setView(view);
   });
   osSelect.addEventListener("change", () => selectOS(osSelect.value));
   function stopOnLoss() {
