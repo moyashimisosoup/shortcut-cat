@@ -188,3 +188,22 @@ test("focused practice follows sorted list, removes duplicates and bounds length
  assert.equal(core.focusedQueue(items,30).length,30);
  assert.deepEqual(core.focusedQueue([items[0],items[0]],30),["paste"]);
 });
+
+test("simulated duplicate and move preserve or remove source as specified",()=>{
+ const duplicate=core.scenarioSnapshot("duplicate-note",3),move=core.scenarioSnapshot("move-note",3);
+ assert.equal(duplicate.left,duplicate.right);assert.equal(move.left,"");assert.ok(move.right);
+ assert.equal(core.scenarioSnapshot("duplicate-note",1).selected,true);
+ assert.equal(core.scenarioSnapshot("restore-browser-tab",1).right,"調べもの");
+ assert.equal(core.scenarioSnapshot("restore-browser-tab",2).right,"");
+ assert.equal(core.scenarioSnapshot("constructor",0),null);
+});
+test("scenario completion is separate from skill counts, validates exact steps and persists",()=>{
+ let p=core.initialProgress();
+ const answers=core.SCENARIO_BY_ID["duplicate-note"].steps.map(id=>({id,kind:"correct",assisted:false}));
+ p=core.scenarioCompletion(p,"duplicate-note",answers,"2026-12-15");
+ assert.deepEqual(p.items,{});assert.equal(p.scenarioRuns["duplicate-note"].physical,1);
+ p=core.scenarioCompletion(p,"duplicate-note",answers.map(a=>({...a,kind:"manual"})),"2026-12-15");
+ assert.equal(p.scenarioRuns["duplicate-note"].runs,2);assert.equal(p.scenarioRuns["duplicate-note"].physical,1);
+ assert.deepEqual(core.scenarioCompletion(p,"duplicate-note",answers.slice(1),"2026-12-15"),p);
+ p=core.record(p,"copy","correct","2026-12-15");assert.equal(p.scenarioRuns["duplicate-note"].runs,2);
+});

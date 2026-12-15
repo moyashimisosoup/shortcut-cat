@@ -108,6 +108,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await mobile.locator(".skill-list-row").count(),29);
   await mobile.locator('[data-skill-id="copy"] [data-go-practice]').click();
   await mobile.locator(".training-panel").waitFor();
+  await page.goto(url+"#scenarios");
+  await page.locator('[data-scenario="duplicate-note"]').click();
+  await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+c");await page.locator(".scenario-buffer").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+v");
+  await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
+  await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
   const offlineContext=await browser.newContext();
   const offlinePage=await offlineContext.newPage();
   await offlinePage.goto(url+"#guide");

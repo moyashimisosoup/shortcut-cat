@@ -49,6 +49,47 @@
   const SHORTCUTS = raw.map(([id, category, title, description, win, mac, auto]) =>
     Object.freeze({ id, category, title, description, win, mac, auto: Boolean(auto) }));
   const BY_ID = Object.fromEntries(SHORTCUTS.map(item => [item.id, item]));
+  // Curated snapshots of fictitious tasks, not an actual editor/clipboard or browser.
+  const SCENARIOS=[
+    {id:"duplicate-note",title:"文章を複製する",goal:"左のメモを残したまま、右のメモにも同じ文章を作ります。コピー後は教材内の移動先へ自動で切り替えます。",labels:["元のメモ","複製先"],steps:["select-all","copy","paste"],
+      snapshots:[
+        {left:"明日の予定を確認する。",right:"",note:"最初に元のメモ全体を選択します。"},
+        {left:"明日の予定を確認する。",right:"",note:"選択した文章をコピーします。",selected:true},
+        {left:"明日の予定を確認する。",right:"",note:"教材内のコピー完了。右のメモへ移動しました。",buffer:"明日の予定を確認する。"},
+        {left:"明日の予定を確認する。",right:"明日の予定を確認する。",note:"複製できました。元のメモも残っています。",buffer:"明日の予定を確認する。"}]},
+    {id:"move-note",title:"文章を別の場所へ移す",goal:"元の文章を切り取り、右のメモへ移します。切り取り後は教材内の移動先へ自動で切り替えます。",labels:["元のメモ","移動先"],steps:["select-all","cut","paste"],
+      snapshots:[
+        {left:"来週の資料を準備する。",right:"",note:"移す文章全体を選択します。"},
+        {left:"来週の資料を準備する。",right:"",note:"選択した文章を切り取ります。",selected:true},
+        {left:"",right:"",note:"教材内の切り取り完了。右のメモへ移動しました。",buffer:"来週の資料を準備する。"},
+        {left:"",right:"来週の資料を準備する。",note:"文章を移せました。",buffer:"来週の資料を準備する。"}]},
+    {id:"undo-redo",title:"編集を取り消して復元する",goal:"時刻を変更した文章を元に戻し、もう一度変更後の状態に戻します。",labels:["編集中のメモ","編集履歴"],steps:["undo","redo"],
+      snapshots:[
+        {left:"会議は11時です。",right:"10時 → 11時",note:"直前の変更を取り消します。"},
+        {left:"会議は10時です。",right:"取り消し済み",note:"取り消した変更をやり直します。"},
+        {left:"会議は11時です。",right:"変更を復元済み",note:"変更を復元できました。"}]},
+    {id:"restore-browser-tab",title:"閉じたタブを復元する",goal:"架空のタブを閉じ、復元します。実際のブラウザには影響しません。",labels:["開いているタブ","最近閉じたタブ"],steps:["close-tab","restore-tab"],
+      snapshots:[
+        {left:"ホーム ｜ 調べもの",right:"",note:"調べものタブを閉じる操作を画面上で選びます。"},
+        {left:"ホーム",right:"調べもの",note:"閉じたタブを復元する操作を選びます。"},
+        {left:"ホーム ｜ 調べもの",right:"",note:"教材内のタブが復元されました。"}]}
+  ];
+  const SCENARIO_BY_ID=Object.fromEntries(SCENARIOS.map(s=>[s.id,s]));
+  function scenarioSnapshot(id,completed){
+    if(!Object.hasOwn(SCENARIO_BY_ID,id)||!Number.isInteger(completed))return null;
+    const s=SCENARIO_BY_ID[id];
+    if(completed<0||completed>s.steps.length)return null;
+    return {...s.snapshots[completed]};
+  }
+  function scenarioCompletion(progress,id,answers,day){
+    const out=safeProgress(progress);
+    if(!Object.hasOwn(SCENARIO_BY_ID,id)||!Array.isArray(answers)||answers.length!==SCENARIO_BY_ID[id].steps.length||!calendarDay(day))return out;
+    if(!answers.every((a,i)=>a&&a.id===SCENARIO_BY_ID[id].steps[i]&&["correct","virtual","manual"].includes(a.kind)))return out;
+    const runs=out.scenarioRuns||{},old=runs[id]||{runs:0,physical:0,lastDay:""};
+    const physical=answers.every(a=>a.kind==="correct"&&a.assisted===false);
+    runs[id]={runs:Math.min(100000,old.runs+1),physical:Math.min(100000,old.physical+(physical?1:0)),lastDay:day};
+    out.scenarioRuns=runs;return out;
+  }
   const modifierTokens = new Set(["ctrl","⌘","cmd","command","shift","alt","option","win","fn"]);
   function parseCombo(combo) {
     if (typeof combo !== "string" || !combo) return null;
@@ -113,7 +154,14 @@
       };
     }
     const favorites=Array.isArray(value.favorites)?[...new Set(value.favorites.filter(id=>typeof id==="string"&&Object.hasOwn(BY_ID,id)))]:[];
-    return { version: 1, items, ...(favorites.length?{favorites}:{}) };
+    const scenarioRuns={};
+    for(const s of SCENARIOS){
+      const v=value.scenarioRuns?.[s.id];if(!v||typeof v!=="object")continue;
+      const runs=Math.floor(Math.max(0,Math.min(100000,Number(v.runs)||0)));
+      if(!runs)continue;
+      scenarioRuns[s.id]={runs,physical:Math.floor(Math.max(0,Math.min(runs,Number(v.physical)||0))),lastDay:calendarDay(v.lastDay)};
+    }
+    return { version: 1, items, ...(favorites.length?{favorites}:{}), ...(Object.keys(scenarioRuns).length?{scenarioRuns}:{}) };
   }
   function record(progress, id, kind, date, options = {}) {
     if (!BY_ID[id] || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
@@ -224,5 +272,5 @@
     else if(order==="due")items.sort((a,b)=>dueKey(a).localeCompare(dueKey(b)));
     return items;
   }
-  return { toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  return { SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });

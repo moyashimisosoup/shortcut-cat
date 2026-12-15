@@ -347,3 +347,21 @@ test("favorite write conflict does not overwrite or display unsaved change",()=>
  assert.equal(ui.storage.get("shortcut-cat-v2"),"external");
  assert.match(ui.main.innerHTML,/data-favorite="copy" aria-pressed="false"/);
 });
+
+test("scenario practice applies mock snapshots and stores separate completion only at end",()=>{
+ const ui=startApp(true,"#scenarios");
+ ui.click({scenario:"duplicate-note"});
+ assert.match(ui.main.innerHTML,/模擬作業 1 \/ 3/);
+ ui.key("a");assert.match(ui.main.innerHTML,/scenario-selected/);ui.key("Enter",{ctrlKey:false});
+ ui.key("c");assert.match(ui.main.innerHTML,/教材内のコピー内容/);ui.key("Enter",{ctrlKey:false});
+ ui.key("v");assert.match(ui.main.innerHTML,/複製できました/);
+ assert.equal(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.scenarioRuns,undefined);
+ ui.key("Enter",{ctrlKey:false});assert.match(ui.main.innerHTML,/模擬作業/);
+ const p=JSON.parse(ui.storage.get("shortcut-cat-v2"));assert.equal(p.win.scenarioRuns["duplicate-note"].physical,1);
+ assert.equal(p.win.items.copy.correct,1);assert.equal(p.mac.scenarioRuns,undefined);
+});
+test("leaving a scenario before completion retains answers but never counts completion",()=>{
+ const ui=startApp(true,"#scenarios");ui.click({scenario:"move-note"});ui.click({mark:"practice"});
+ ui.click({view:"scenarios"});const p=JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
+ assert.equal(p.items["select-all"].manual,1);assert.equal(p.scenarioRuns,undefined);
+});
