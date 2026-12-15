@@ -3,7 +3,11 @@
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
   const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext } = core;
-  const STORAGE = "shortcut-cat-v1";
+  const LEGACY_STORAGE = "shortcut-cat-v1";
+  const STORAGE = "shortcut-cat-v2";
+  let progressReadError = false;
+  let lastStoredProgress = null;
+  let profiles = readProfiles();
   const SHARE_URL = "https://moyashimisosoup.github.io/shortcut-cat/";
   let installEvent = null;
   const OS_STORAGE = "shortcut-cat-os";
@@ -17,7 +21,7 @@
     catMotion: "",
     catMotionToken: 0,
     view: ["home", "tree", "practice", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
-    progress: readProgress(),
+    progress: profiles[readOS() || "win"],
     category: "basic",
     selected: "copy",
     question: "copy",
@@ -51,7 +55,12 @@
     safeUnlock();
     state.os = os; state.osChosen = true; osSelect.value = os;
     state.captureEnabled = true; state.virtualKeys = [];
-    if (changed) { state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = ""; state.catMotion = ""; state.catMotionToken++; }
+    if (changed) {
+      state.progress = profiles[os];
+      state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = ""; state.catMotion = ""; state.catMotionToken++;
+      state.gameStep = 0; state.gameHint = false; state.gameFeedback = ""; state.gameJump = false; state.gameMotionToken++;
+      state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+    }
     try { localStorage.setItem(OS_STORAGE, os); } catch {}
     render();
   }
@@ -73,13 +82,60 @@
       }
     }, 850);
   }
-  function readProgress() {
-    try { return safeProgress(JSON.parse(localStorage.getItem(STORAGE))); }
-    catch { return initialProgress(); }
+  function validProgress(value) {
+    return Boolean(value && value.version === 1 && value.items && typeof value.items === "object" && !Array.isArray(value.items));
+  }
+  function validProfiles(value) {
+    return Boolean(value && value.version === 2 && ["win", "mac", "legacy"].every(key => validProgress(value[key])));
+  }
+  function cleanProfiles(value) {
+    return { version: 2, win: safeProgress(value.win), mac: safeProgress(value.mac), legacy: safeProgress(value.legacy) };
+  }
+  function emptyProfiles() {
+    return { version: 2, win: initialProgress(), mac: initialProgress(), legacy: initialProgress() };
+  }
+  function readProfiles() {
+    try {
+      lastStoredProgress = localStorage.getItem(STORAGE);
+      if (lastStoredProgress !== null) {
+        const saved = JSON.parse(lastStoredProgress);
+        if (!validProfiles(saved)) throw new Error("invalid v2");
+        return cleanProfiles(saved);
+      }
+      const result = emptyProfiles();
+      const old = localStorage.getItem(LEGACY_STORAGE);
+      if (old !== null) {
+        const legacy = JSON.parse(old);
+        if (!validProgress(legacy)) throw new Error("invalid v1");
+        result.legacy = safeProgress(legacy);
+      }
+      return result;
+    } catch {
+      progressReadError = true;
+      return emptyProfiles();
+    }
+  }
+  function saveProfiles(candidate) {
+    try {
+      if (progressReadError || localStorage.getItem(STORAGE) !== lastStoredProgress) {
+        flash("既存記録を保護するため保存を停止しました。JSON保存後にページを開き直してください。");
+        return false;
+      }
+      const serialized = JSON.stringify(candidate);
+      localStorage.setItem(STORAGE, serialized);
+      lastStoredProgress = serialized;
+      return true;
+    } catch { flash("この端末では学習履歴を保存できません。"); return false; }
   }
   function persist() {
-    try { localStorage.setItem(STORAGE, JSON.stringify(state.progress)); }
-    catch { flash("この端末では学習履歴を保存できません。"); }
+    profiles[state.os] = state.progress;
+    return saveProfiles(profiles);
+  }
+  function legacySummary() {
+    const items = Object.entries(profiles.legacy.items).filter(([, s]) => s.attempts > 0);
+    if (!items.length) return "";
+    return '<details><summary>旧版の学習記録（OS不明・' + items.length + '操作）</summary><p>旧版はOSを区別していません。記録は保存・出力できますが、新しいOS別の習熟度には加えません。</p><ul>' +
+      items.map(([id, s]) => '<li>' + escapeHtml(BY_ID[id].title) + '：' + s.attempts + '回（実キー正解 ' + s.correct + '、画面入力 ' + s.virtual + '、自己確認 ' + s.manual + '）</li>').join("") + '</ul></details>';
   }
   function localDay() {
     const date = new Date();
@@ -136,10 +192,12 @@
       '<div class="hero-side"><div><div class="overline">MEET THE CAT</div><h2>静かに、ちょこちょこ。</h2>' +
       '<p>練習の合間に、ネコが小さく走るゲームもあります。</p></div>' +
       catImage("hero-cat","idle") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
+      '<div class="section-heading"><h2>' + (state.os === "mac" ? "Mac" : "Windows") + ' の習得状況</h2></div>' +
       '<section class="metrics" aria-label="習得状況">' +
       '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作</small></div>' +
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
+      legacySummary() +
       '<div class="section-heading"><h2>スキルを選ぶ</h2><button class="text-link" data-view="tree">ツリー全体を見る →</button></div>' +
       '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
         const group = SHORTCUTS.filter(x => x.category === cat.id);
@@ -358,10 +416,10 @@
       '</div></section>' +
       '<section class="panel guide-backup" aria-label="学習履歴のバックアップ">' +
       '<div><div class="overline">PERSONAL PROGRESS</div><h3>学習記録を持ち運ぶ</h3>' +
-      '<p>記録はこの端末だけに保存されます。別端末へ移す場合はバックアップファイルを使えます。</p></div>' +
+      '<p>WindowsとMacの記録は別々に、この端末だけに保存されます。バックアップには両OSと旧版記録を含みます。</p></div>' +
       '<button type="button" class="btn secondary" data-export>学習記録を保存（JSON）</button>' +
       '<label class="backup-import-label" for="import-file">バックアップを読み込む（現在の学習記録は置き換えられます）</label>' +
-      '<input type="file" id="import-file" accept=".json,application/json">' +
+      '<input type="file" id="import-file" accept=".json,application/json">' + legacySummary() +
       '</section>' +
       '<p class="notice" style="margin-top:18px">学習履歴は端末内に保存され、他の端末とは同期されません。初回アクセス後は対応ブラウザでオフライン利用が可能ですが、OSによって動作は異なります。バックアップファイルはご自身で管理してください。</p>';
   }
@@ -398,10 +456,10 @@
     }
     const payload = {
       app: "shortcut-cat",
-      version: 1,
+      version: 2,
       exportedAt: localDay(),
       os: state.os,
-      progress: state.progress
+      profiles
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -422,19 +480,23 @@
     }
     try {
       const payload = JSON.parse(await file.text());
-      if (!payload || payload.app !== "shortcut-cat" || payload.version !== 1 ||
-          !payload.progress || payload.progress.version !== 1 ||
-          typeof payload.progress.items !== "object" || payload.progress.items === null) {
-        throw new Error("invalid backup file");
-      }
-      if (!window.confirm("現在の学習記録をバックアップの内容に置き換えますか？")) return;
-      state.progress = safeProgress(payload.progress);
-      if (payload.os === "mac" || payload.os === "win") {
-        state.os = payload.os;
-        osSelect.value = state.os;
-        try { localStorage.setItem(OS_STORAGE, state.os); } catch {}
-      }
-      persist();
+      if (!payload || payload.app !== "shortcut-cat") throw new Error("invalid backup file");
+      let candidate, message;
+      if (payload.version === 1 && validProgress(payload.progress)) {
+        candidate = { ...profiles, legacy: safeProgress(payload.progress) };
+        message = "旧版のOS不明記録を置き換えますか？ Windows・Macの新しい学習記録は変更しません。";
+      } else if (payload.version === 2 && validProfiles(payload.profiles)) {
+        candidate = cleanProfiles(payload.profiles);
+        message = "Windows・Mac・旧版の全学習記録をバックアップの内容に置き換えますか？";
+      } else throw new Error("invalid backup file");
+      if (!window.confirm(message)) return;
+      if (!saveProfiles(candidate)) return;
+      profiles = candidate;
+      if (payload.version === 2 && ["win", "mac"].includes(payload.os)) selectOS(payload.os);
+      state.progress = profiles[state.os];
+      state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = "";
+      state.gameStep = 0; state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
+      state.gameHint = false; state.gameFeedback = ""; state.gameJump = false; state.gameMotionToken++;
       render();
       flash("学習記録を読み込みました。");
     } catch { flash("正しいShortcut Catのバックアップファイルを選んでください。"); }
@@ -454,6 +516,7 @@
       game: renderGame,
       guide: renderGuide
     })[state.view]();
+    if (progressReadError) main.innerHTML += '<p class="notice" role="alert">既存の学習記録を読み込めませんでした。上書きを防止しています。</p>';
     if (state.view === "practice" && state.done) document.querySelector("[data-next]")?.focus({preventScroll:true});
     else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
@@ -604,7 +667,14 @@
     if (event.key === "Escape" && (state.keyboardLocked || state.keyboardPending)) {
       event.preventDefault(); safeUnlock(); state.captureEnabled = false; render(); return;
     }
-    if (event.isComposing || event.repeat) return;
+    if (event.isComposing || event.keyCode === 229 || event.key === "Process") return;
+    if (event.repeat) {
+      if (state.view === "practice" && event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        const target = event.target;
+        if (target?.dataset?.next) event.preventDefault();
+      }
+      return;
+    }
     const tag = event.target?.tagName?.toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || event.target?.isContentEditable) return;
     if (state.view === "practice" && state.done && event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (tag !== "button" || event.target?.dataset?.next)) {

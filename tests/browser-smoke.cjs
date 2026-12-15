@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
   await page.keyboard.press("Enter");
   await page.locator('[data-hint="practice"]').waitFor();
   assert.equal(await page.locator('[data-next="practice"]').count(),0);
-  const store=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v1")));
+  const store=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win);
   assert.equal(store.items.copy.correct,1);
   await page.goto(url+"#library");
   await page.locator('[data-go-practice="new-tab"]').click();
@@ -39,7 +39,18 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-vkey="T"]').click();
   await page.locator('[data-vsubmit="true"]').click();
   await page.locator(".feedback.success").waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v1")).items["new-tab"].virtual),1);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win.items["new-tab"].virtual),1);
+  await page.locator("#os-switch").selectOption("mac");
+  await page.goto(url+"#home");
+  await page.locator("h2",{hasText:"Mac の習得状況"}).waitFor();
+  await page.goto(url+"#library");
+  await page.locator('[data-go-practice="copy"]').click();
+  await page.keyboard.press("Meta+c");
+  await page.locator(".feedback.success").waitFor();
+  const both=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")));
+  assert.equal(both.win.items.copy.correct,1);
+  assert.equal(both.mac.items.copy.correct,1);
+  assert.equal(both.mac.items["new-tab"],undefined);
   assert.equal(errors.length,0,errors.join("\n"));
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await mobile.goto(url+"#library");

@@ -7,9 +7,9 @@ const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
-function startApp(chosen = true, hash = "#home") {
+function startApp(chosen = true, hash = "#home", seed = []) {
   const handlers = {};
-  const storage = new Map(chosen ? [["shortcut-cat-os","win"]] : []);
+  const storage = new Map([...(chosen ? [["shortcut-cat-os","win"]] : []), ...seed]);
   const navButtons = ["home", "tree", "practice", "library", "game"].map(view => ({
     dataset: { view },
     classList: { toggle() {} },
@@ -26,6 +26,7 @@ function startApp(chosen = true, hash = "#home") {
   const context = {
     window: {
       ShortcutCatCore: core,
+      confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
       setTimeout() { return 1; },
@@ -88,14 +89,14 @@ test("practice records a correct keyboard input and next button", () => {
   assert.equal(ui.key("c"), true);
   assert.match(ui.main.innerHTML, /正解！/);
   assert.match(ui.main.innerHTML, /次の問題へ/);
-  const saved = JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  const saved = JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
   assert.equal(saved.items.copy.correct, 1);
 });
 test("self-check is not counted as an automatic key success", () => {
   const ui = startApp();
   ui.click({ goPractice: "close-tab" });
   ui.click({ mark: "practice" });
-  const saved = JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  const saved = JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
   assert.equal(saved.items["close-tab"].manual, 1);
   assert.equal(saved.items["close-tab"].correct, 0);
 });
@@ -144,7 +145,7 @@ test("reserved question renders virtual keyboard and records virtual answer", ()
   ui.click({goPractice:"new-tab"});
   assert.match(ui.main.innerHTML,/画面上のキーボード/);
   ui.click({vkey:"Ctrl"}); ui.click({vkey:"T"}); ui.click({vsubmit:"true"});
-  const p=JSON.parse(ui.storage.get("shortcut-cat-v1"));
+  const p=JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
   assert.equal(p.items["new-tab"].virtual,1);
   assert.equal(p.items["new-tab"].correct,0);
 });
@@ -204,4 +205,74 @@ test("answer triggers a visible one-shot motion class",()=>{
   const ui=startApp();ui.click({goPractice:"copy"});
   ui.key("x");assert.match(ui.main.innerHTML,/motion-confused/);
   ui.key("c");assert.match(ui.main.innerHTML,/motion-happy/);
+});
+
+test("OS history is isolated, switching resets CAT RUN, and reload preserves each OS",()=>{
+  const ui=startApp();
+  ui.click({goPractice:"copy"}); ui.key("c");
+  ui.osSelect.value="mac"; ui.handlers["os:change"]();
+  ui.click({goPractice:"copy"}); ui.key("c",{ctrlKey:false,metaKey:true});
+  ui.navigate("game"); ui.key("c",{ctrlKey:false,metaKey:true});
+  ui.osSelect.value="win"; ui.handlers["os:change"]();
+  assert.match(ui.main.innerHTML,/0 <small>\/ 5<\/small>/);
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.equal(saved.mac.items.copy.correct,2);
+  assert.equal(saved.win.items.paste,undefined);
+  const reopened=startApp(true,"#home",Array.from(ui.storage));
+  assert.match(reopened.main.innerHTML,/Windows の習得状況/);
+});
+test("legacy data is retained verbatim and not credited to either OS",()=>{
+  const old=JSON.stringify({version:1,items:{copy:{attempts:5,correct:5,streak:5,days:["2026-12-01","2026-12-02"]}}});
+  const ui=startApp(true,"#home",[["shortcut-cat-v1",old]]);
+  assert.match(ui.main.innerHTML,/旧版の学習記録/);
+  ui.click({goPractice:"copy"}); ui.key("c");
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.legacy.items.copy.correct,5);
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.deepEqual(saved.mac.items,{});
+  assert.equal(ui.storage.get("shortcut-cat-v1"),old);
+});
+test("invalid current storage is never overwritten",()=>{
+  const ui=startApp(true,"#home",[["shortcut-cat-v2","broken"]]);
+  assert.match(ui.main.innerHTML,/上書きを防止/);
+  ui.click({goPractice:"copy"}); ui.key("c");
+  assert.equal(ui.storage.get("shortcut-cat-v2"),"broken");
+});
+test("external change to saved profile is not overwritten by a stale tab",()=>{
+  const ui=startApp();
+  ui.storage.set("shortcut-cat-v2","external");
+  ui.click({goPractice:"copy"}); ui.key("c");
+  assert.equal(ui.storage.get("shortcut-cat-v2"),"external");
+});
+test("IME process events never create incorrect answers",()=>{
+  const ui=startApp();ui.click({goPractice:"copy"});
+  ui.key("x",{keyCode:229});ui.key("x",{isComposing:true});
+  assert.equal(ui.storage.get("shortcut-cat-v2"),undefined);
+});
+
+test("v1 backup imports only into legacy without replacing OS history",async()=>{
+  const ui=startApp();ui.click({goPractice:"copy"});ui.key("c");
+  const backup={app:"shortcut-cat",version:1,os:"mac",progress:{version:1,items:{copy:{attempts:9,correct:9}}}};
+  ui.handlers["main:change"]({target:{id:"import-file",files:[{size:100,text:async()=>JSON.stringify(backup)}]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.deepEqual(saved.mac.items,{});
+  assert.equal(saved.legacy.items.copy.correct,9);
+  assert.equal(ui.storage.get("shortcut-cat-os"),"win");
+});
+test("v2 backup restores both profiles and selection",async()=>{
+  const ui=startApp();
+  const backup={app:"shortcut-cat",version:2,os:"mac",profiles:{version:2,
+    win:core.record(core.initialProgress(),"copy","correct","2026-12-15"),
+    mac:core.record(core.initialProgress(),"paste","correct","2026-12-15"),
+    legacy:core.initialProgress()}};
+  ui.handlers["main:change"]({target:{id:"import-file",files:[{size:100,text:async()=>JSON.stringify(backup)}]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.copy.correct,1);
+  assert.equal(saved.mac.items.paste.correct,1);
+  assert.equal(ui.storage.get("shortcut-cat-os"),"mac");
+  assert.match(ui.main.innerHTML,/Mac の習得状況/);
 });
