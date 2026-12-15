@@ -85,6 +85,16 @@
       Boolean(event.shiftKey) === m.includes("shift") &&
       Boolean(event.altKey) === (m.includes("alt") || m.includes("option"));
   }
+  function calendarDay(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+    const d = new Date(value + "T00:00:00Z");
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === value ? value : "";
+  }
+  function addDays(day,n) {
+    if (!calendarDay(day)) return "";
+    const d=new Date(day+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n);
+    return d.toISOString().slice(0,10);
+  }
   function initialProgress() { return { version: 1, items: {} }; }
   function safeProgress(value) {
     if (!value || value.version !== 1 || typeof value.items !== "object" || !value.items) return initialProgress();
@@ -98,12 +108,13 @@
         manual: Math.max(0, Math.min(100000, Number(stat.manual) || 0)),
         virtual: Math.max(0, Math.min(100000, Number(stat.virtual) || 0)),
         days: Array.isArray(stat.days) ? stat.days.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : [],
-        manualDays: Array.isArray(stat.manualDays) ? stat.manualDays.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : []
+        manualDays: Array.isArray(stat.manualDays) ? stat.manualDays.filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(-15) : [],
+        recent: Array.isArray(stat.recent) ? stat.recent.filter(e=>e && ["correct","wrong","manual","virtual"].includes(e.kind) && calendarDay(e.day)).slice(-8).map(e=>({kind:e.kind,day:e.day,assisted:e.assisted===true})) : []
       };
     }
     return { version: 1, items };
   }
-  function record(progress, id, kind, date) {
+  function record(progress, id, kind, date, options = {}) {
     if (!BY_ID[id] || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
     const result = safeProgress(progress);
     const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, virtual: 0, days: [], manualDays: [] };
@@ -122,6 +133,8 @@
       if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.manualDays.includes(day)) current.manualDays.push(day);
       current.manualDays = current.manualDays.slice(-15);
     }
+    const day=calendarDay(date);
+    if(day) current.recent=[...(current.recent||[]),{kind,day,assisted:options.assisted===true}].slice(-8);
     result.items[id] = current;
     return result;
   }
@@ -145,5 +158,28 @@
       return ca - cb;
     })[0];
   }
-  return { CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  function reviewInfo(progress,id,today) {
+    const s=progress?.items?.[id];
+    if(!s?.attempts)return {state:"new",due:"",weak:false};
+    const recent=s.recent||[],last=recent[recent.length-1];
+    const checked=recent.filter(e=>["correct","virtual","wrong"].includes(e.kind));
+    const errors=checked.filter(e=>e.kind==="wrong").length;
+    const oldErrors=Math.max(0,s.attempts-s.correct-s.manual-(s.virtual||0));
+    const weak=last?.kind==="wrong" || (checked.length>=2 && errors/checked.length>=0.4) ||
+      (!recent.length && oldErrors>=2 && oldErrors/s.attempts>=0.4);
+    const day=last?.day || [...(s.days||[]),...(s.manualDays||[])].filter(calendarDay).sort().pop() || "";
+    const mastery=level(progress,id);
+    let interval=mastery===3?7:mastery===2?3:1;
+    if(last?.kind!=="correct")interval=Math.min(interval,3);
+    if(!last || last.kind==="manual" || last.kind==="wrong" || last.assisted)interval=0;
+    if(weak)interval=Math.min(interval,1);
+    const due=addDays(day,interval);
+    return {state:!due||due<=today?"due":"later",due,weak};
+  }
+  function reviewPlan(items,progress,today,limit=5) {
+    const priority=x=>x.state==="new"?2:x.weak?0:1;
+    return items.map(item=>({item,...reviewInfo(progress,item.id,today)}))
+      .filter(x=>x.state!=="later").sort((a,b)=>priority(a)-priority(b)||a.due.localeCompare(b.due)).slice(0,Math.max(0,limit));
+  }
+  return { reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });

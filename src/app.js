@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan } = core;
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -26,6 +26,7 @@
     selected: "copy",
     question: "copy",
     practiceCategory: "basic",
+    dailyQueue: [], dailyIndex: 0,
     search: "",
     hint: false,
     done: false,
@@ -57,6 +58,7 @@
     state.captureEnabled = true; state.virtualKeys = [];
     if (changed) {
       state.progress = profiles[os];
+      state.dailyQueue = []; state.dailyIndex = 0;
       state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = ""; state.catMotion = ""; state.catMotionToken++;
       state.gameStep = 0; state.gameHint = false; state.gameFeedback = ""; state.gameJump = false; state.gameMotionToken++;
       state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
@@ -183,12 +185,25 @@
     return '<div class="page-intro"><div class="overline">' + eyebrow + '</div><h1>' +
       title + "</h1><p>" + lead + "</p></div>";
   }
+  function reviewPanel() {
+    const info=SHORTCUTS.map(item=>({item,...reviewInfo(state.progress,item.id,localDay())}));
+    const due=info.filter(x=>x.state==="due"), weak=info.filter(x=>x.weak);
+    const plan=reviewPlan(SHORTCUTS,state.progress,localDay());
+    const next=info.filter(x=>x.state==="later").map(x=>x.due).sort()[0];
+    const list=plan.map(x=>'<li>'+escapeHtml(x.item.title)+' <small>'+(x.state==="new"?"初めての操作":x.weak?"苦手候補":"復習の時期")+'</small></li>').join("");
+    return '<div class="section-heading"><h2>今日の練習</h2></div><section class="panel review-panel" aria-label="復習計画">'+
+      '<div class="review-counts"><span>復習時期 <b>'+due.length+'</b></span><span>苦手候補 <b>'+weak.length+'</b></span><span>未学習 <b>'+info.filter(x=>x.state==="new").length+'</b></span></div>'+
+      (plan.length?'<p>復習を優先して、最大5問。分野をまたいで練習します。</p><ol class="review-list">'+list+'</ol><button class="btn" data-daily="start">'+plan.length+'問を練習する →</button>':
+        '<p>今日の復習はありません。'+(next?'次回の目安：'+escapeHtml(next):'')+' 自由練習はいつでもできます。</p>')+
+      (weak.length?'<div class="review-weak"><strong>苦手候補を個別に練習</strong>'+weak.slice(0,5).map(x=>'<button class="text-link" data-go-practice="'+x.item.id+'">'+escapeHtml(x.item.title)+' →</button>').join("")+'</div>':'')+
+      '<details><summary>復習の目安について</summary><p>最近8回の回答を参考にします。誤答・答えを見た回答・自己確認は早め、定着した操作は1・3・7日を目安に出題します。</p></details></section>';
+  }
   function renderHome() {
     const s = statistics(), pct = Math.round(s.learned / SHORTCUTS.length * 100);
     return '<section class="hero"><div class="hero-main"><div>' +
       '<div class="overline">ONE SHORTCUT AT A TIME</div><h1>ショートカットを、<br>指で覚える。</h1>' +
       '<p>WindowsもMacも。操作を知り、実際に押して、少しずつ身につける。今日もネコと一緒に一歩ずつ。</p>' +
-      '</div><button class="btn" data-go-practice="' + escapeHtml(chooseNext(SHORTCUTS, state.progress)?.id || "copy") + '">今日の練習をはじめる　→</button> <button class="btn secondary" data-view="guide">初めての方はこちら</button></div>' +
+      '</div><button class="btn" data-daily="start">今日の練習をはじめる　→</button> <button class="btn secondary" data-view="guide">初めての方はこちら</button></div>' +
       '<div class="hero-side"><div><div class="overline">MEET THE CAT</div><h2>静かに、ちょこちょこ。</h2>' +
       '<p>練習の合間に、ネコが小さく走るゲームもあります。</p></div>' +
       catImage("hero-cat","idle") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
@@ -197,7 +212,7 @@
       '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作</small></div>' +
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
-      legacySummary() +
+      legacySummary() + reviewPanel() +
       '<div class="section-heading"><h2>スキルを選ぶ</h2><button class="text-link" data-view="tree">ツリー全体を見る →</button></div>' +
       '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
         const group = SHORTCUTS.filter(x => x.category === cat.id);
@@ -330,7 +345,7 @@
     const hint = state.hint || state.done;
     return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
       '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
-      '</span>' + status(item) + '</div><div class="training-center">' +
+      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">今日の練習 '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div><div class="training-center">' +
       catImage("practice-cat" + (state.catMotion ? " motion-" + state.catMotion : ""), state.catMotion || "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
@@ -343,7 +358,7 @@
       '<div class="training-actions">' +
       (!hint ? '<button class="btn secondary" data-hint="practice">答えを見る</button>' : "") +
       (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
-      (state.done ? '<button class="btn" data-next="practice">次の問題へ <kbd class="enter-hint">Enter ↵</kbd></button>' : "") +
+      (state.done ? '<button class="btn" data-next="practice">'+(state.dailyQueue.length && state.dailyIndex===state.dailyQueue.length-1?"練習を終える":"次の問題へ")+' <kbd class="enter-hint">Enter ↵</kbd></button>' : "") +
       '</div><div class="training-bottom"><span class="overline">30 SKILLS · NO TIMER</span>' +
       '<button class="text-link" data-view="tree">スキルツリーへ戻る</button></div></section>' +
       '<p class="notice" style="max-width:760px;margin:16px auto">キー入力による正解と「自分で確認」は区別して端末に保存します。操作によってはブラウザ側でキーを受け取れません。</p>';
@@ -494,6 +509,7 @@
       profiles = candidate;
       if (payload.version === 2 && ["win", "mac"].includes(payload.os)) selectOS(payload.os);
       state.progress = profiles[state.os];
+      state.dailyQueue = []; state.dailyIndex = 0;
       state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = "";
       state.gameStep = 0; state.gameQuestion = chooseNext(gamePool, state.progress)?.id || "copy";
       state.gameHint = false; state.gameFeedback = ""; state.gameJump = false; state.gameMotionToken++;
@@ -523,6 +539,7 @@
   function setView(view) {
     if (!["home", "tree", "practice", "library", "game", "guide"].includes(view)) return;
     if (view !== state.view) {
+      if (view !== "practice") {state.dailyQueue = []; state.dailyIndex = 0;}
       safeUnlock(); state.captureEnabled = true;
       state.catMotion = ""; state.catMotionToken++;
     }
@@ -532,7 +549,14 @@
     render();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  function startPractice(id, motion = false) {
+  function startDaily() {
+    state.dailyQueue = reviewPlan(SHORTCUTS,state.progress,localDay()).map(x=>x.item.id);
+    state.dailyIndex = 0;
+    if (!state.dailyQueue.length) { flash("今日の復習はありません。スキルツリーから自由に練習できます。"); return; }
+    startPractice(state.dailyQueue[0],false,true);
+  }
+  function startPractice(id, motion = false, keepDaily = false) {
+    if (!keepDaily) {state.dailyQueue = []; state.dailyIndex = 0;}
     const item = BY_ID[id] || SHORTCUTS[0];
     state.virtualKeys = [];
     state.question = item.id;
@@ -547,13 +571,19 @@
   }
   function nextPractice() {
     if (!state.done) return;
+    if (state.dailyQueue.length) {
+      state.dailyIndex++;
+      if (state.dailyIndex >= state.dailyQueue.length) {setView("home");flash("今日の練習を1セット完了しました。");return;}
+      startPractice(state.dailyQueue[state.dailyIndex],true,true);
+      return;
+    }
     const candidates = SHORTCUTS.filter(item => item.category === state.practiceCategory);
     const next = chooseNext(candidates, state.progress, state.question) || SHORTCUTS[0];
     startPractice(next.id, true);
   }
   function recordPractice(kind) {
     if (state.done) return;
-    state.progress = record(state.progress, state.question, kind, localDay());
+    state.progress = record(state.progress, state.question, kind, localDay(), {assisted:state.hint});
     persist();
     if (kind === "wrong") {
       state.feedback = "惜しい！ 違うキーです。もう一度試してみましょう。";
@@ -570,7 +600,7 @@
   }
   function gameAdvance(isAuto) {
     if (state.gameStep >= 5) return;
-    state.progress = record(state.progress, state.gameQuestion, isAuto ? "correct" : "manual", localDay());
+    state.progress = record(state.progress, state.gameQuestion, isAuto ? "correct" : "manual", localDay(), {assisted:state.gameHint});
     persist();
     state.gameStep++;
     state.gameJump = true;
@@ -614,7 +644,8 @@
     } else if (btn.dataset.node) {
       state.selected = btn.dataset.node;
       render();
-    } else if (btn.dataset.goPractice) startPractice(btn.dataset.goPractice);
+    } else if (btn.dataset.daily === "start") startDaily();
+    else if (btn.dataset.goPractice) startPractice(btn.dataset.goPractice);
     else if (btn.dataset.next) nextPractice();
     else if (btn.dataset.hint === "practice") { state.hint = true; render(); }
     else if (btn.dataset.hint === "game") { state.gameHint = true; render(); }
@@ -700,7 +731,7 @@
     }
     if (modified && !modifierOnly && /^[a-z0-9]$/.test(key)) {
       if (state.view === "practice") recordPractice("wrong");
-      else { state.gameFeedback = "そのキーではありません。答えを見ても大丈夫です。"; render(); }
+      else { state.progress=record(state.progress,state.gameQuestion,"wrong",localDay()); persist(); state.gameFeedback = "そのキーではありません。答えを見ても大丈夫です。"; render(); }
     }
   }, true);
   window.addEventListener("beforeinstallprompt", event => {

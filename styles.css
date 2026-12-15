@@ -107,3 +107,5 @@
 @keyframes c08-frames{from{background-position-x:0%}to{background-position-x:100%}}
 @media(max-width:800px){.hero-cat{width:120px;height:120px}}
 @media(prefers-reduced-motion:reduce){.c08-sprite{background-image:none;animation:none!important}.c08-sprite img{opacity:1}}
+
+.review-counts{display:flex;flex-wrap:wrap;gap:12px 24px}.review-counts span{font-size:.85rem;color:var(--mute)}.review-counts b{font-size:1.35rem;margin-left:6px}.review-list{margin:12px 0 18px;padding-left:24px}.review-list li{padding:8px 0;border-bottom:1px solid var(--line)}.review-list li small{margin-left:12px;color:var(--mute)}.review-weak{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:18px}.review-panel details{margin-top:18px;font-size:.85rem}.daily-position{font-size:.8rem;color:var(--mute)}

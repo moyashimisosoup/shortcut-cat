@@ -52,6 +52,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(both.mac.items.copy.correct,1);
   assert.equal(both.mac.items["new-tab"],undefined);
   assert.equal(errors.length,0,errors.join("\n"));
+  await page.goto(url+"#home");
+  await page.locator(".review-panel [data-daily]").click();
+  for(let i=1;i<=5;i++){
+    assert.match(await page.locator(".daily-position").innerText(),new RegExp(i+" / 5"));
+    await page.locator('[data-mark="practice"]').click();
+    await page.keyboard.press("Enter");
+  }
+  await page.locator(".review-panel").waitFor();
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();

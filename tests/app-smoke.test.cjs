@@ -276,3 +276,22 @@ test("v2 backup restores both profiles and selection",async()=>{
   assert.equal(ui.storage.get("shortcut-cat-os"),"mac");
   assert.match(ui.main.innerHTML,/Mac の習得状況/);
 });
+
+test("daily session has five distinct questions and returns home",()=>{
+ const ui=startApp();assert.match(ui.main.innerHTML,/5問を練習する/);ui.click({daily:"start"});
+ for(let i=1;i<=5;i++){assert.match(ui.main.innerHTML,new RegExp("今日の練習 "+i+" / 5"));ui.click({mark:"practice"});if(i===5)assert.match(ui.main.innerHTML,/練習を終える/);ui.key("Enter",{ctrlKey:false});}
+ assert.match(ui.main.innerHTML,/Windows の習得状況/);
+ assert.equal(Object.keys(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.items).length,5);
+});
+test("hint-assisted answers and CAT RUN errors inform reviews",()=>{
+ const ui=startApp();ui.click({goPractice:"copy"});ui.click({hint:"practice"});ui.key("c");
+ ui.navigate("game");ui.key("q");
+ const items=JSON.parse(ui.storage.get("shortcut-cat-v2")).win.items;
+ assert.equal(items.copy.recent[0].assisted,true);
+ assert.equal(items.copy.recent[1].kind,"wrong");
+ ui.navigate("home");assert.match(ui.main.innerHTML,/苦手候補を個別に練習/);
+});
+test("daily session exits when OS changes",()=>{
+ const ui=startApp();ui.click({daily:"start"});ui.osSelect.value="mac";ui.handlers["os:change"]();
+ assert.doesNotMatch(ui.main.innerHTML,/今日の練習 1 \/ 5/);
+});
