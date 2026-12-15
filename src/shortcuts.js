@@ -112,7 +112,8 @@
         recent: Array.isArray(stat.recent) ? stat.recent.filter(e=>e && ["correct","wrong","manual","virtual"].includes(e.kind) && calendarDay(e.day)).slice(-8).map(e=>({kind:e.kind,day:e.day,assisted:e.assisted===true})) : []
       };
     }
-    return { version: 1, items };
+    const favorites=Array.isArray(value.favorites)?[...new Set(value.favorites.filter(id=>typeof id==="string"&&Object.hasOwn(BY_ID,id)))]:[];
+    return { version: 1, items, ...(favorites.length?{favorites}:{}) };
   }
   function record(progress, id, kind, date, options = {}) {
     if (!BY_ID[id] || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
@@ -192,18 +193,36 @@
     return items.map(item=>({item,...reviewInfo(progress,item.id,today)}))
       .filter(x=>x.state!=="later").sort((a,b)=>priority(a)-priority(b)||a.due.localeCompare(b.due)).slice(0,Math.max(0,limit));
   }
-  const SKILL_FILTERS=["all","new","learning","learned","physical","alternate","due","weak"];
+  const SKILL_FILTERS=["all","new","learning","learned","physical","alternate","due","weak","favorite"];
+  const SKILL_SORTS=["curriculum","level","weak","due"];
+  function toggleFavorite(progress,id) {
+    const result=safeProgress(progress);
+    if(!Object.hasOwn(BY_ID,id))return result;
+    const favorites=new Set(result.favorites||[]);
+    if(favorites.has(id))favorites.delete(id);else favorites.add(id);
+    if(favorites.size)result.favorites=[...favorites];else delete result.favorites;
+    return result;
+  }
+  function focusedQueue(items,limit=5) {
+    return [...new Set(items.map(item=>item.id).filter(id=>Object.hasOwn(BY_ID,id)))].slice(0,Math.max(0,Math.min(30,limit)));
+  }
   function skillList(progress,os,today,options={}) {
     const category=options.category||"all",filter=options.filter||"all";
     const normalize=v=>String(v||"").normalize("NFKC").toLocaleLowerCase().replace(/\s+/g,"");
     const q=normalize(options.query);
-    return SHORTCUTS.filter(item=>{
+    const items=SHORTCUTS.filter(item=>{
       const e=skillEvidence(progress,item.id),review=reviewInfo(progress,item.id,today);
       if(category!=="all"&&item.category!==category)return false;
       if(!SKILL_FILTERS.includes(filter))return false;
-      const matches={all:true,new:e.level===0,learning:e.level===1,learned:e.level>=2,physical:e.physical>=2,alternate:e.alternative>=2,due:review.state==="due",weak:review.weak};
+      const matches={all:true,new:e.level===0,learning:e.level===1,learned:e.level>=2,physical:e.physical>=2,alternate:e.alternative>=2,due:review.state==="due",weak:review.weak,favorite:(progress?.favorites||[]).includes(item.id)};
       return matches[filter]&&(!q||[item.title,item.description,os==="mac"?item.mac:item.win,CATEGORIES.find(c=>c.id===item.category)?.label].some(v=>normalize(v).includes(q)));
     });
+    const order=options.sort||"curriculum";
+    const dueKey=item=>{const info=reviewInfo(progress,item.id,today);return info.state==="new"?"9999-99-99":info.due||"0000-00-00";};
+    if(order==="level")items.sort((a,b)=>level(progress,a.id)-level(progress,b.id));
+    else if(order==="weak")items.sort((a,b)=>Number(reviewInfo(progress,b.id,today).weak)-Number(reviewInfo(progress,a.id,today).weak)||dueKey(a).localeCompare(dueKey(b)));
+    else if(order==="due")items.sort((a,b)=>dueKey(a).localeCompare(dueKey(b)));
+    return items;
   }
-  return { skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  return { toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });

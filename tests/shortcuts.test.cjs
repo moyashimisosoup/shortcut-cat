@@ -170,3 +170,21 @@ test("skill list filters category, evidence and selected OS",()=>{
  assert.deepEqual(list({query:"Ｃｔｒｌ ＋ Ｃ"}),["copy"]);assert.deepEqual(list({query:"⌘+C"}),[]);
  assert.deepEqual(list({query:"⌘+C"},"mac"),["copy"]);assert.deepEqual(list({category:"browser",filter:"physical"}),[]);
 });
+
+test("favorites survive recording and cleaning without affecting mastery",()=>{
+ let p=core.toggleFavorite(core.initialProgress(),"copy");
+ assert.equal(core.level(p,"copy"),0);assert.deepEqual(p.favorites,["copy"]);
+ p=core.record(p,"paste","correct","2026-12-15");
+ assert.deepEqual(p.favorites,["copy"]);
+ assert.deepEqual(core.skillList(p,"win","2026-12-15",{filter:"favorite"}).map(x=>x.id),["copy"]);
+ assert.equal(core.toggleFavorite(p,"copy").favorites,undefined);
+ assert.deepEqual(core.safeProgress({version:1,items:{},favorites:["copy","copy","constructor","bogus"]}).favorites,["copy"]);
+});
+test("focused practice follows sorted list, removes duplicates and bounds length",()=>{
+ let p=core.record(core.initialProgress(),"paste","wrong","2026-12-14");
+ const items=core.skillList(p,"win","2026-12-15",{sort:"weak"});
+ assert.equal(items[0].id,"paste");
+ assert.equal(core.focusedQueue(items,5).length,5);
+ assert.equal(core.focusedQueue(items,30).length,30);
+ assert.deepEqual(core.focusedQueue([items[0],items[0]],30),["paste"]);
+});

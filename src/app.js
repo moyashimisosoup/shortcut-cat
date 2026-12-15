@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue } = core;
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -26,9 +26,9 @@
     selected: "copy",
     question: "copy",
     practiceCategory: "basic",
-    dailyQueue: [], dailyIndex: 0,
+    dailyQueue: [], dailyIndex: 0, queueOrigin:"home", queueSkipped:0,
     search: "",
-    skillQuery: "", skillCategory: "all", skillFilter: "all",
+    skillQuery: "", skillCategory: "all", skillFilter: "all", skillSort:"curriculum", skillLimit:5,
     hint: false,
     done: false,
     feedback: "",
@@ -258,18 +258,33 @@
       [["tree","スキルツリー"],["skills","スキル一覧"]].map(([view,label])=>
         '<button class="btn small '+(view===active?"":"secondary")+'" data-view="'+view+'" aria-pressed="'+(view===active)+'">'+label+'</button>').join("")+'</div>';
   }
+  function currentSkillList() {
+    return skillList(state.progress,state.os,localDay(),{category:state.skillCategory,filter:state.skillFilter,query:state.skillQuery,sort:state.skillSort});
+  }
+  function favoriteButton(item) {
+    const selected=(state.progress.favorites||[]).includes(item.id);
+    return '<button class="btn secondary small favorite-btn" data-favorite="'+item.id+'" aria-pressed="'+selected+'" aria-label="'+escapeHtml(item.title)+(selected?'のお気に入りを解除':'をお気に入りに追加')+'">'+(selected?'★ 登録済み':'☆ 覚えたい')+'</button>';
+  }
+  function changeFavorite(id) {
+    if(!Object.hasOwn(BY_ID,id))return;
+    const candidate=toggleFavorite(state.progress,id);
+    const next={...profiles,[state.os]:candidate};
+    if(!saveProfiles(next))return;
+    profiles=next;state.progress=candidate;
+    render();document.querySelector('[data-favorite="'+id+'"]')?.focus({preventScroll:true});
+  }
   function renderSkillList() {
     const today=localDay(),all=SHORTCUTS.length;
-    const filters=[["all","すべて"],["new","未学習"],["learning","練習中"],["learned","習得・熟達"],["physical","実キー習得"],["alternate","画面・自己確認で習得"],["due","復習時期"],["weak","苦手候補"]];
+    const filters=[["all","すべて"],["new","未学習"],["learning","練習中"],["learned","習得・熟達"],["physical","実キー習得"],["alternate","画面・自己確認で習得"],["due","復習時期"],["weak","苦手候補"],["favorite","お気に入り"]];
     const categories=[["all","全分野"],...CATEGORIES.map(c=>[c.id,c.label])];
     const options=(pairs,current)=>pairs.map(([key,label])=>'<option value="'+key+'"'+(key===current?" selected":"")+'>'+escapeHtml(label)+'</option>').join("");
-    const items=skillList(state.progress,state.os,today,{category:state.skillCategory,filter:state.skillFilter,query:state.skillQuery});
+    const items=currentSkillList();
     const rows=items.map(item=>{
       const review=reviewInfo(state.progress,item.id,today);
       return '<article class="skill-list-row" data-skill-id="'+item.id+'"><div class="skill-list-name"><small>'+escapeHtml(CATEGORIES.find(c=>c.id===item.category)?.label)+'</small><h3>'+escapeHtml(item.title)+'</h3><span class="skill-tags">'+status(item)+reviewBadge(item)+'</span></div>'+
         '<div class="skill-list-keys">'+keycaps(keysFor(item))+'</div>'+
         '<div class="skill-list-review"><small>復習の目安</small><span>'+escapeHtml(review.state==="new"?"未学習":review.state==="due"?"今日":review.due||"未設定")+'</span></div>'+
-        '<div class="skill-list-actions"><button class="btn secondary small" data-skill-detail="'+item.id+'">ツリーで見る</button><button class="btn small" data-go-practice="'+item.id+'">練習</button></div></article>';
+        '<div class="skill-list-actions">'+favoriteButton(item)+'<button class="btn secondary small" data-skill-detail="'+item.id+'">ツリーで見る</button><button class="btn small" data-go-practice="'+item.id+'">練習</button></div></article>';
     }).join("");
     return heading("スキル一覧","全分野の学習状況をまとめて確認。操作名・キー・習熟度から探して練習できます。","SKILL LIST")+
       skillViewSwitch("skills")+
@@ -277,7 +292,11 @@
       '<label for="skill-query">検索<input id="skill-query" type="text" class="search-bar" autocomplete="off" placeholder="コピー / '+(state.os==="mac"?"⌘+C":"Ctrl+C")+'" value="'+escapeHtml(state.skillQuery)+'"></label>'+
       '<label for="skill-category">分野<select id="skill-category">'+options(categories,state.skillCategory)+'</select></label>'+
       '<label for="skill-filter">学習状況<select id="skill-filter">'+options(filters,state.skillFilter)+'</select></label>'+
+      '<label for="skill-sort">並べ替え<select id="skill-sort">'+options([["curriculum","学習順"],["level","未習得から"],["weak","苦手優先"],["due","復習日が近い順"]],state.skillSort)+'</select></label>'+
       '<button class="btn secondary small" data-skill-reset="true">絞り込み解除</button></section>'+
+      '<section class="panel focused-controls" aria-label="一覧から連続練習"><div><h3>選んだ操作をまとめて練習</h3><p>表示順の先頭から、重複なしで出題。途中で終了しても回答済みの記録は残ります。</p></div>'+
+      '<label for="skill-limit">問題数<select id="skill-limit">'+options([["5","5問"],["10","10問"],["30","すべて"]],String(state.skillLimit))+'</select></label>'+
+      '<button class="btn" data-focused="start"'+(items.length?'':' disabled')+'>'+Math.min(items.length,state.skillLimit)+'問を連続練習 →</button></section>'+
       '<div class="section-heading"><h2>'+(state.os==="mac"?"Mac":"Windows")+' のスキル</h2><span role="status" aria-live="polite" class="badge">'+items.length+' / '+all+' 件表示</span></div>'+
       '<div class="tree-legend"><span>✓ 実キー</span><span>◇ 画面・自己確認</span><span>↻ 復習・苦手</span></div>'+
       '<section class="skill-list" aria-label="学習状況一覧">'+(rows||'<p class="panel empty">条件に合うスキルがありません。絞り込みを変更してください。</p>')+'</section>'+
@@ -326,7 +345,7 @@
       selected.description + '</p><div class="detail-keys">' + keycaps(keysFor(selected)) + '</div><p class="notice">' +
       (selected.auto ? "実キー入力で練習できます。ブラウザがキーを受け取れない場合は自己確認へ切り替えられます。" :
         "OSが優先する操作です。答えを見て自己確認し、日を分けて復習すると習得度が上がります。") +
-      '</p>'+evidenceDetails(selected)+'<button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
+      '</p>'+evidenceDetails(selected)+favoriteButton(selected)+' <button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
   }
   function activeTraining() { return state.osChosen && ["practice", "game"].includes(state.view); }
   function lockAvailable() {
@@ -406,7 +425,7 @@
     const hint = state.hint || state.done;
     return heading("キー練習", "実キー入力と画面上のキーボードを使って、ショートカットを覚えましょう。", "PRACTICE") +
       '<section class="training-panel">' + trainingControls() + '<div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
-      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">今日の練習 '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div><div class="training-center">' +
+      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">'+(state.queueOrigin==="skills"?"集中練習":"今日の練習")+' '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div><div class="training-center">' +
       catImage("practice-cat" + (state.catMotion ? " motion-" + state.catMotion : ""), state.catMotion || "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
@@ -420,6 +439,7 @@
       (!hint ? '<button class="btn secondary" data-hint="practice">答えを見る</button>' : "") +
       (!state.done ? '<button class="btn secondary" data-mark="practice">自分で確認した</button>' : "") +
       (state.done ? '<button class="btn" data-next="practice">'+(state.dailyQueue.length && state.dailyIndex===state.dailyQueue.length-1?"練習を終える":"次の問題へ")+' <kbd class="enter-hint">Enter ↵</kbd></button>' : "") +
+      (state.dailyQueue.length&&state.queueOrigin==="skills"?'<button class="btn secondary" data-view="skills">一覧へ戻る</button>':'')+
       '</div><div class="training-bottom"><span class="overline">30 SKILLS · NO TIMER</span>' +
       '<button class="text-link" data-view="tree">スキルツリーへ戻る</button></div></section>' +
       '<p class="notice" style="max-width:760px;margin:16px auto">キー入力による正解と「自分で確認」は区別して端末に保存します。操作によってはブラウザ側でキーを受け取れません。</p>';
@@ -613,10 +633,17 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function startDaily() {
+    state.queueOrigin="home"; state.queueSkipped=0;
     state.dailyQueue = reviewPlan(SHORTCUTS,state.progress,localDay()).map(x=>x.item.id);
     state.dailyIndex = 0;
     if (!state.dailyQueue.length) { flash("今日の復習はありません。スキルツリーから自由に練習できます。"); return; }
     startPractice(state.dailyQueue[0],false,true);
+  }
+  function startFocused() {
+    const queue=focusedQueue(currentSkillList(),state.skillLimit);
+    if(!queue.length)return;
+    state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin="skills";state.queueSkipped=0;
+    startPractice(queue[0],false,true);
   }
   function startPractice(id, motion = false, keepDaily = false) {
     if (!keepDaily) {state.dailyQueue = []; state.dailyIndex = 0;}
@@ -636,7 +663,7 @@
     if (!state.done) return;
     if (state.dailyQueue.length) {
       state.dailyIndex++;
-      if (state.dailyIndex >= state.dailyQueue.length) {setView("home");flash("今日の練習を1セット完了しました。");return;}
+      if (state.dailyIndex >= state.dailyQueue.length) {const origin=state.queueOrigin;setView(origin);flash(origin==="skills"?"集中練習を完了しました。":"今日の練習を1セット完了しました。");return;}
       startPractice(state.dailyQueue[state.dailyIndex],true,true);
       return;
     }
@@ -707,8 +734,10 @@
     } else if (btn.dataset.node) {
       state.selected = btn.dataset.node;
       render();
-    } else if (btn.dataset.skillReset) {
-      state.skillQuery="";state.skillCategory="all";state.skillFilter="all";render();
+    } else if (btn.dataset.favorite) changeFavorite(btn.dataset.favorite);
+    else if (btn.dataset.focused==="start"&&state.view==="skills") startFocused();
+    else if (btn.dataset.skillReset) {
+      state.skillQuery="";state.skillCategory="all";state.skillFilter="all";state.skillSort="curriculum";render();
       document.querySelector("[data-skill-reset]")?.focus({preventScroll:true});
     } else if (btn.dataset.skillDetail && Object.hasOwn(BY_ID,btn.dataset.skillDetail)) {
       const item=BY_ID[btn.dataset.skillDetail];state.category=item.category;state.selected=item.id;setView("tree");
@@ -735,6 +764,10 @@
       state.skillCategory=value;render();document.getElementById(id)?.focus();
     }else if(state.view==="skills"&&id==="skill-filter"&&SKILL_FILTERS.includes(value)){
       state.skillFilter=value;render();document.getElementById(id)?.focus();
+    }else if(state.view==="skills"&&id==="skill-sort"&&SKILL_SORTS.includes(value)){
+      state.skillSort=value;render();document.getElementById(id)?.focus();
+    }else if(state.view==="skills"&&id==="skill-limit"&&["5","10","30"].includes(value)){
+      state.skillLimit=Number(value);render();document.getElementById(id)?.focus();
     }
   });
   function updateSearch(event){
