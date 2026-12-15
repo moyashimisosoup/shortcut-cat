@@ -74,6 +74,17 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator(".skill-list-row").count(),1);
   await page.locator('[data-skill-detail="copy"]').click();
   assert.match(await page.locator(".skill-detail h2").innerText(),/コピー/);
+  await page.locator('.skill-view-switch [data-view="skills"]').click();
+  await page.locator("[data-skill-reset]").click();
+  await page.locator('[data-favorite="copy"]').click();
+  await page.locator("#skill-filter").selectOption("favorite");
+  assert.equal(await page.locator(".skill-list-row").count(),1);
+  await page.locator('[data-focused="start"]').click();
+  assert.match(await page.locator(".daily-position").innerText(),/集中練習 1 \/ 1/);
+  await page.locator('[data-mark="practice"]').click();
+  await page.keyboard.press("Enter");
+  await page.locator(".focused-controls").waitFor();
+  assert.equal(await page.locator(".skill-list-row").count(),1);
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();

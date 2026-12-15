@@ -322,3 +322,28 @@ test("skill list supports 30 operations, filters, reset and tree detail",()=>{
  ui.osSelect.value="mac";ui.handlers["os:change"]();assert.match(ui.main.innerHTML,/条件に合うスキルがありません/);
  assert.equal(ui.storage.get("shortcut-cat-v2"),undefined);
 });
+
+test("favorites are OS isolated and survive reload; focused practice returns to filtered list",()=>{
+ const ui=startApp(true,"#skills");ui.click({favorite:"copy"});
+ assert.deepEqual(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.favorites,["copy"]);
+ ui.osSelect.value="mac";ui.handlers["os:change"]();
+ ui.handlers["main:change"]({target:{id:"skill-filter",value:"favorite"}});
+ assert.match(ui.main.innerHTML,/条件に合うスキルがありません/);
+ ui.osSelect.value="win";ui.handlers["os:change"]();
+ assert.equal((ui.main.innerHTML.match(/data-skill-id=/g)||[]).length,1);
+ ui.click({focused:"start"});
+ assert.match(ui.main.innerHTML,/集中練習 1 \/ 1/);
+ ui.key("c");ui.key("Enter",{ctrlKey:false});
+ assert.match(ui.main.innerHTML,/スキル一覧/);
+ assert.equal((ui.main.innerHTML.match(/data-skill-id=/g)||[]).length,1);
+ const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
+ assert.equal(saved.win.items.copy.correct,1);assert.deepEqual(saved.win.favorites,["copy"]);
+ const reopened=startApp(true,"#skills",Array.from(ui.storage));
+ assert.match(reopened.main.innerHTML,/data-favorite="copy" aria-pressed="true"/);
+});
+test("favorite write conflict does not overwrite or display unsaved change",()=>{
+ const ui=startApp(true,"#skills");ui.storage.set("shortcut-cat-v2","external");
+ ui.click({favorite:"copy"});
+ assert.equal(ui.storage.get("shortcut-cat-v2"),"external");
+ assert.match(ui.main.innerHTML,/data-favorite="copy" aria-pressed="false"/);
+});
