@@ -2,7 +2,7 @@
 (() => {
   const core = window.ShortcutCatCore;
   if (!core) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan } = core;
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence } = core;
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -148,7 +148,8 @@
   function statistics() {
     const counts = [0, 0, 0, 0];
     SHORTCUTS.forEach(item => { counts[progressFor(item)]++; });
-    return { counts, started: counts[1] + counts[2] + counts[3], learned: counts[2] + counts[3] };
+    const physical = SHORTCUTS.filter(item => skillEvidence(state.progress,item.id).physical>=2).length;
+    return { counts, started: counts[1] + counts[2] + counts[3], learned: counts[2] + counts[3], physical };
   }
   function flash(message) {
     toast.textContent = message;
@@ -166,14 +167,39 @@
         (i ? '<span class="key-plus" aria-hidden="true">+</span>' : "") +
         '<kbd class="keycap">' + escapeHtml(part) + "</kbd>").join("") + "</div>";
   }
+  function alternativeLabel(kind) {
+    return kind==="mixed"?"画面・自己確認":kind==="virtual"?"画面入力":"自己確認";
+  }
   function status(item) {
-    const x = progressFor(item);
-    const stat = state.progress.items[item.id];
-    const selfVerified = x >= 2 && stat && (stat.manual + (stat.virtual || 0)) >= 3 &&
-      !(stat.correct >= 3) && stat.manualDays && stat.manualDays.length >= 2;
-    const label = selfVerified ? ((stat.virtual || 0) > 0 ? (x === 3 ? "画面入力で熟達" : "画面入力で習得") : (x === 3 ? "自己確認で熟達" : "自己確認で習得")) : levels[x];
-    return '<span class="badge ' + (x >= 2 ? "done" : x === 1 ? "mid" : "") + '">' +
-      (x >= 2 ? "✓ " : x === 1 ? "◌ " : "○ ") + label + "</span>";
+    const e=skillEvidence(state.progress,item.id), x=e.level;
+    const method=x>=2?(e.physical>=x?"physical":"alternative"):"";
+    const label=x<2?levels[x]:method==="physical"?"実キーで"+levels[x]:alternativeLabel(e.kind)+"で"+levels[x];
+    return '<span class="badge skill-status '+(method==="physical"?"done evidence-physical":method==="alternative"?"evidence-alternative":x===1?"mid":"")+'">'+
+      (x>=2?(method==="physical"?"✓ ":"◇ "):x===1?"◌ ":"○ ")+label+"</span>";
+  }
+  function reviewBadge(item) {
+    const info=reviewInfo(state.progress,item.id,localDay());
+    if(info.state==="new")return "";
+    if(info.state==="due")return '<span class="review-mark">'+(info.weak?"↻ 苦手候補":"↻ 復習時期")+'</span>';
+    return info.weak?'<span class="review-mark">↻ 苦手候補</span>':"";
+  }
+  function evidenceDetails(item) {
+    const e=skillEvidence(state.progress,item.id), info=reviewInfo(state.progress,item.id,localDay());
+    const s=state.progress.items[item.id];
+    const recent=s?.recent||[];
+    const assessed=recent.filter(x=>x.kind==="correct"||x.kind==="virtual");
+    const assisted=assessed.filter(x=>x.assisted).length;
+    const when=info.state==="new"?"まだ練習していません":info.state==="due"?"今日、復習できます":"次回の目安："+info.due;
+    return '<section class="skill-evidence" aria-label="回答方法別の記録"><h3>どの方法で覚えた？</h3>'+
+      '<div class="evidence-grid">'+[
+        ["実キー正解",e.correct,e.physical?levels[e.physical]:"記録なし"],
+        ["画面入力正解",e.virtual,""],
+        ["自己確認",e.manual,""]
+      ].map(([label,count,note])=>'<div><small>'+label+'</small><b>'+count+'<small> 回</small></b>'+(note?'<small>'+note+'</small>':'')+'</div>').join("")+'</div>'+
+      (e.alternative?'<p class="evidence-note">'+alternativeLabel(e.kind)+'の合計：'+levels[e.alternative]+'</p>':'')+
+      '<p class="evidence-note">'+escapeHtml(when)+(info.weak?" · 苦手候補":"")+'</p>'+
+      (assessed.length?'<p class="evidence-note">直近の判定正解 '+assessed.length+'回中、答えを見た回答 '+assisted+'回</p>':'')+
+      '<details><summary>記録の読み方</summary><p>実キー正解はアプリがキーを検知した回数です。答えを見た正解も含み、実際のアプリで操作できたことを保証しません。画面入力と自己確認は実キー正解に加えません。旧記録のヒント利用は不明です。</p></details></section>';
   }
   function catImage(extraClass = "", pose = "idle") {
     const allowed = ["idle","blink","happy","confused","walk","jump"];
@@ -209,7 +235,7 @@
       catImage("hero-cat","idle") + '<div class="small-note">ちいさな学習の相棒。効果音はありません。</div></div></section>' +
       '<div class="section-heading"><h2>' + (state.os === "mac" ? "Mac" : "Windows") + ' の習得状況</h2></div>' +
       '<section class="metrics" aria-label="習得状況">' +
-      '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作</small></div>' +
+      '<div class="metric"><b>' + s.learned + '<small style="display:inline"> / ' + SHORTCUTS.length + '</small></b><small>習得・熟達した操作（全方式）</small><small>うち実キーで習得 ' + s.physical + ' / ' + SHORTCUTS.length + '</small></div>' +
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
       legacySummary() + reviewPanel() +
@@ -232,6 +258,8 @@
     const selected = BY_ID[state.selected]?.category === cat.id ? BY_ID[state.selected] : items[0];
     const index = items.indexOf(selected);
     const learned = items.filter(x => progressFor(x) >= 2).length;
+    const physical = items.filter(x => skillEvidence(state.progress,x.id).physical>=2).length;
+    const due = items.filter(x=>reviewInfo(state.progress,x.id,localDay()).state==="due").length;
     const stages = [
       { name: "まず覚える", nodes: items.slice(0, 1) },
       { name: "使い方を広げる", nodes: items.slice(1, 3) },
@@ -246,18 +274,20 @@
           (selected.id === item.id ? "selected " : "") + (progressFor(item) >= 2 ? "mastered" : "") +
           '" data-node="' + item.id + '" aria-pressed="' + (selected.id === item.id) + '">' +
           '<span class="skill-number">SKILL ' + String(i + 1).padStart(2, "0") +
-          '</span><strong>' + item.title + '</strong>' + status(item) + '</button>';
+          '</span><strong>' + item.title + '</strong><span class="skill-tags">' + status(item) + reviewBadge(item) + '</span></button>';
       }).join("") + '</div></div>'
     ).join('<div class="tree-connector" aria-hidden="true"><span></span></div>');
     return heading("学びの地図", "つながりをたどりながらショートカットを覚えます。順番は自由で、どの項目からでも練習できます。", "SKILL TREE") +
       '<div class="layout-aside"><aside class="side-menu" aria-label="スキルの分野">' +
       CATEGORIES.map(c => '<button class="side-btn ' + (c.id === cat.id ? "active" : "") +
-        '" data-category="' + c.id + '">' + c.icon + "　" + c.label + "</button>").join("") + '</aside><section>' +
+        '" data-category="' + c.id + '">' + c.icon + "　" + c.label + '<small class="side-progress">'+SHORTCUTS.filter(x=>x.category===c.id && progressFor(x)>=2).length+' / 6</small></button>').join("") + '</aside><section>' +
       '<div class="section-heading" style="margin-top:0"><div><h2>' + cat.label + '</h2><p>' + cat.description +
       '</p></div><span class="badge">' + learned + ' / ' + items.length + ' 習得</span></div>' +
       '<div class="progress-track" role="progressbar" aria-valuenow="' + learned + '" aria-valuemin="0" aria-valuemax="' +
       items.length + '" aria-label="' + cat.label + 'の習得数"><span style="width:' +
       Math.round(learned / items.length * 100) + '%"></span></div>' +
+      '<div class="tree-summary"><span>実キー習得 '+physical+' / '+items.length+'</span><span>復習時期 '+due+'件</span></div>'+
+      '<div class="tree-legend"><span>✓ 実キー</span><span>◇ 画面・自己確認</span><span>↻ 復習・苦手</span></div>'+
       '<div class="tree-layers" aria-label="' + cat.label + 'のスキルツリー">' + stagesHtml + '</div>' +
       '<p class="tree-caption">線はおすすめの学習順を表しています。前のスキルが未習得でも自由に選べます。</p>' +
       '<section class="panel skill-detail" aria-label="選択中のスキル"><div class="detail-head"><div><div class="overline">SKILL ' +
@@ -265,7 +295,7 @@
       selected.description + '</p><div class="detail-keys">' + keycaps(keysFor(selected)) + '</div><p class="notice">' +
       (selected.auto ? "実キー入力で練習できます。ブラウザがキーを受け取れない場合は自己確認へ切り替えられます。" :
         "OSが優先する操作です。答えを見て自己確認し、日を分けて復習すると習得度が上がります。") +
-      '</p><button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
+      '</p>'+evidenceDetails(selected)+'<button class="btn" data-go-practice="' + selected.id + '">この操作を練習 →</button></section></section></div>';
   }
   function activeTraining() { return state.osChosen && ["practice", "game"].includes(state.view); }
   function lockAvailable() {

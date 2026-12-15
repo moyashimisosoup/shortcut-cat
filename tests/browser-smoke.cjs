@@ -60,6 +60,11 @@ const server=http.createServer((req,res)=>{
     await page.keyboard.press("Enter");
   }
   await page.locator(".review-panel").waitFor();
+  await page.goto(url+"#tree");
+  await page.locator(".skill-evidence").waitFor();
+  assert.equal(await page.locator(".skill-tree-node").count(),6);
+  await page.locator('[data-node="paste"]').click();
+  assert.match(await page.locator(".skill-detail h2").innerText(),/貼り付け/);
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();
@@ -71,6 +76,10 @@ const server=http.createServer((req,res)=>{
   assert.ok(size.scroll<=size.w+1,JSON.stringify(size));
   await mobile.locator('[data-vsubmit="true"]').click();
   await mobile.locator(".feedback.success").waitFor();
+  await mobile.goto(url+"#tree");
+  await mobile.locator(".skill-evidence").waitFor();
+  const treeWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
+  assert.ok(treeWidth.s<=treeWidth.w+1,JSON.stringify(treeWidth));
   console.log("Chromium browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

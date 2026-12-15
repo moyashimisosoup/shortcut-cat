@@ -142,3 +142,19 @@ test("recent history bounded and old progress remains readable",()=>{
  assert.equal(core.reviewInfo(old,"copy","2026-12-15").state,"due");
  assert.equal(old.items.copy.correct,5);
 });
+
+test("mixed alternate mastery cannot masquerade as physical mastery",()=>{
+ let p=core.initialProgress();
+ for(const day of ["2026-12-10","2026-12-10","2026-12-11"])p=core.record(p,"copy","correct",day);
+ for(const [kind,day] of [["virtual","2026-12-10"],["manual","2026-12-10"],["manual","2026-12-11"],["virtual","2026-12-11"],["manual","2026-12-12"]])p=core.record(p,"copy",kind,day);
+ const e=core.skillEvidence(p,"copy");
+ assert.equal(e.level,3);assert.equal(e.physical,2);assert.equal(e.alternative,3);assert.equal(e.kind,"mixed");
+ assert.equal(e.correct,3);assert.equal(e.virtual,2);assert.equal(e.manual,3);
+});
+test("one screen answer and several manual answers are not screen-only mastery",()=>{
+ let p=core.initialProgress();
+ p=core.record(p,"copy","virtual","2026-12-10");
+ p=core.record(p,"copy","manual","2026-12-11");
+ p=core.record(p,"copy","manual","2026-12-11");
+ const e=core.skillEvidence(p,"copy");assert.equal(e.kind,"mixed");assert.equal(e.physical,0);assert.equal(e.alternative,2);
+});
