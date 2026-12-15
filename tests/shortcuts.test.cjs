@@ -117,3 +117,28 @@ test("virtual answers are recorded separately", () => {
   assert.equal(p.items["new-tab"].correct,0);
   assert.equal(p.items["new-tab"].manual,0);
 });
+
+test("review prioritizes weak and overdue before new, excludes future",()=>{
+ let p=core.initialProgress();
+ p=core.record(p,"copy","wrong","2026-12-15");
+ p=core.record(p,"paste","correct","2026-12-10");
+ p=core.record(p,"cut","correct","2026-12-15");
+ const plan=core.reviewPlan(core.SHORTCUTS,p,"2026-12-15");
+ assert.deepEqual(plan.slice(0,2).map(x=>x.item.id),["copy","paste"]);
+ assert.equal(plan.length,5);assert.ok(!plan.some(x=>x.item.id==="cut"));
+ assert.equal(core.reviewInfo(p,"cut","2026-12-15").due,"2026-12-16");
+});
+test("review dates roll over year and hint-assisted answer stays due",()=>{
+ let p=core.initialProgress();
+ for(const d of ["2026-12-30","2026-12-30","2026-12-30","2026-12-31","2026-12-31"])p=core.record(p,"copy","correct",d);
+ assert.equal(core.reviewInfo(p,"copy","2026-12-31").due,"2027-01-07");
+ p=core.record(p,"copy","correct","2027-01-01",{assisted:true});
+ assert.equal(core.reviewInfo(p,"copy","2027-01-01").state,"due");
+});
+test("recent history bounded and old progress remains readable",()=>{
+ let p=core.initialProgress();for(let i=0;i<12;i++)p=core.record(p,"copy","wrong","2026-12-15");
+ assert.equal(core.safeProgress(p).items.copy.recent.length,8);
+ const old=core.safeProgress({version:1,items:{copy:{attempts:5,correct:5,days:["2026-12-15"]}}});
+ assert.equal(core.reviewInfo(old,"copy","2026-12-15").state,"due");
+ assert.equal(old.items.copy.correct,5);
+});
