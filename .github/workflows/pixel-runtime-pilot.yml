@@ -1,0 +1,30 @@
+name: APP-032 C08 E29 isolated request and runtime pilot
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/pixel-runtime-pilot/**'
+      - '.github/workflows/pixel-runtime-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: moyashimisosoup/pixel-puppet
+          ref: '8d8ebdd7b8945aaf5567dfac187d7b2f653a604a'
+          path: .pixel-upstream
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node experiments/pixel-runtime-pilot/request.cjs .pixel-upstream
+      - run: node experiments/pixel-runtime-pilot/browser.cjs .pixel-upstream
