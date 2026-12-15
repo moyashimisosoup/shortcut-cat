@@ -1,0 +1,26 @@
+"use strict";
+const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");
+const root=path.resolve(__dirname,"../.."),up=path.resolve(process.argv[2]||"");
+const pin="8d8ebdd7b8945aaf5567dfac187d7b2f653a604a";
+assert.equal(cp.execFileSync("git",["-C",up,"rev-parse","HEAD"],{encoding:"utf8"}).trim(),pin);
+const CLI=require(path.join(up,"tools/request.cjs")),E=require(path.join(up,"src/core.js"));
+const old=require(path.join(root,"tools/build-c08-assets.cjs"))();
+const source=JSON.parse(fs.readFileSync(path.join(up,"examples/c08.json"),"utf8"));
+const spec={requestId:"app032-c08-parity-e29",caller:"shortcut-cat",width:24,height:24,maxColors:3,brief:"Preserve approved C08 original and all six legacy motions; evaluation only.",motions:old.poses.map(name=>({name,loop:name==="idle"}))};
+(async()=>{
+ const q=await CLI.issue("animation",spec);
+ const result=await CLI.fromProject(q,source);
+ const dest=path.join(root,".pixel-c08-candidate");
+ await CLI.createBundle(dest,q,result);
+ const verified=await CLI.verify(dest);
+ assert.equal(verified.manifest.state,"candidate");
+ assert.equal(verified.manifest.scope,"evaluation-only");
+ const project=JSON.parse(fs.readFileSync(path.join(dest,"asset.puppet.json"),"utf8"));
+ const c=E.compile(project);
+ assert.deepEqual(c.original,old.frame("idle",0));
+ assert.deepEqual(Object.keys(c.clips),old.poses);
+ assert.equal(c.width,24);assert.equal(c.height,24);
+ const later=await CLI.issue("animation",{...spec,requestId:"app032-c08-expansion-e29",brief:"C08 original unchanged; author explicit layers, do not substitute synthetic cat. Missing motions must be rejected.",motions:[{name:"tail",loop:false},{name:"ears",loop:false},{name:"sleep",loop:false},{name:"wake",loop:false},{name:"stretch",loop:false},{name:"groom",loop:false}]});
+ await assert.rejects(()=>CLI.fromProject(later,source));
+ console.log("C08 candidate verified: "+verified.manifest.outputHash+"; expansion request rejects missing motions. No selection, licensing or deployment.");
+})().catch(e=>{console.error(e);process.exitCode=1;});
