@@ -11,7 +11,9 @@
     { id: "editing", label: "文章編集", icon: "✎", description: "文書・メールの操作を軽快に" },
     { id: "browser", label: "ブラウザ", icon: "▤", description: "タブの行き来をもっと素早く" },
     { id: "window", label: "ウィンドウ", icon: "▣", description: "画面・アプリを切り替える" },
-    { id: "files", label: "ファイル管理", icon: "▧", description: "フォルダーを扱う基本動作" }
+    { id: "files", label: "ファイル管理", icon: "▧", description: "フォルダーを扱う基本動作" },
+    { id: "excel", label: "Excel", icon: "▦", description: "表の入力・計算・整形を手早く" },
+    { id: "word", label: "Word", icon: "¶", description: "読みやすい文書を手早く整える" }
   ];
   /*
    * id: saved in learners' browsers. Never rename or reuse one.
@@ -101,14 +103,72 @@
     ["parent-folder","files","ひとつ上のフォルダーへ","今のフォルダーが入っている、ひとつ上の階層へ移ります。","Alt+ArrowUp","⌘+ArrowUp",PAGE,["new-file-window"]],
     ["go-folder","files","場所を入力して移動","Windowsはアドレスバー、Macは「フォルダへ移動」で場所を直接入力します。","Alt+D","⌘+Shift+G",PAGE,["parent-folder"]],
     ["view-list","files","一覧表示に切り替え","Windowsは詳細表示、Macはリスト表示に切り替えます。","Ctrl+Shift+6","⌘+2",PAGE,["new-file-window"]],
-    ["preview","files","中身をのぞく","Windowsはプレビュー欄、Macはクイックルックで、開かずに中身を見ます。","Alt+P","Space",PAGE,["view-list"]]
+    ["preview","files","中身をのぞく","Windowsはプレビュー欄、Macはクイックルックで、開かずに中身を見ます。","Alt+P","Space",PAGE,["view-list"]],
+    // Excel (keys: Microsoft Support, "Keyboard shortcuts in Excel")
+    ["xl-edit","excel","セルの中を編集","選んだセルの中身を、消さずに書き直せる状態にします。","F2","Ctrl+U",PAGE,[]],
+    ["xl-newline","excel","セルの中で改行","入力中のセルの中で、次の行に移ります。","Alt+Enter","Ctrl+Option+Return",PAGE,["xl-edit"]],
+    ["xl-fill-all","excel","選んだセルに一度に入力","選んだすべてのセルに、入力中の内容を入れます。","Ctrl+Enter","Ctrl+Return",PAGE,["xl-edit"]],
+    ["xl-fill-down","excel","上のセルを下へ写す","選んだ範囲のいちばん上の内容を、下のセルへ写します。","Ctrl+D","⌘+D",PAGE,["xl-fill-all"]],
+    ["xl-date","excel","今日の日付を入れる","選んだセルに今日の日付を入力します。","Ctrl+;","Ctrl+;",PAGE,["xl-edit"]],
+    ["xl-sum","excel","合計を出す","上や左に並んだ数値を合計する式を入れます。Windowsの日本語配列では、「=」はShiftを押しながら「-」です。","Alt+=","⌘+Shift+T",["page","browser"],[]],
+    ["xl-absolute","excel","式の参照を固定する","式を写してもずれないように、$の付いた参照に切り替えます。","F4","⌘+T",["page","browser"],["xl-sum"]],
+    ["xl-recalc","excel","計算し直す","開いているブックの式を計算し直します。","F9","F9",["page","os"],["xl-absolute"]],
+    ["xl-edge","excel","データの端へ移動","データが続くところまで、一気に下へ移ります。ほかの矢印キーでも使えます。","Ctrl+ArrowDown","⌘+ArrowDown",PAGE,[]],
+    ["xl-select-edge","excel","データの端まで選択","データが続くところまで、まとめて下へ選びます。","Ctrl+Shift+ArrowDown","⌘+Shift+ArrowDown",PAGE,["xl-edge"]],
+    ["xl-region","excel","表全体を選択","今いるセルを囲む、ひと続きの表を選びます。","Ctrl+A","⌘+A",PAGE,["xl-select-edge"]],
+    ["xl-table","excel","テーブルにする","選んだ範囲を、並べ替えや集計のしやすいテーブルにします。","Ctrl+T","Ctrl+T",["browser","page"],["xl-region"]],
+    ["xl-filter","excel","表を絞り込む","見出しに、条件で行を絞り込むボタンを付けたり外したりします。","Ctrl+Shift+L","⌘+Shift+F",PAGE,["xl-table"]],
+    ["xl-row","excel","行全体を選択","今いるセルの行を、端から端まで選びます。","Shift+Space","Shift+Space",PAGE,[]],
+    ["xl-column","excel","列全体を選択","今いるセルの列を、上から下まで選びます。","Ctrl+Space","Ctrl+Space",["page","os"],["xl-row"]],
+    ["xl-insert","excel","セルや行を挿入","選んだ場所に、空のセルや行、列を入れます。","Ctrl+Shift+Plus","Ctrl+Shift+Plus",PAGE,["xl-row"]],
+    ["xl-delete","excel","セルや行を削除","選んだセルや行、列を取り除きます。","Ctrl+-","Ctrl+-",PAGE,["xl-insert"]],
+    ["xl-hide-row","excel","行を隠す","選んだ行を、消さずに見えなくします。","Ctrl+9","Ctrl+9",PAGE,["xl-row"]],
+    ["xl-hide-column","excel","列を隠す","選んだ列を、消さずに見えなくします。","Ctrl+0","Ctrl+0",PAGE,["xl-column"]],
+    ["xl-format","excel","セルの書式設定を開く","表示形式や罫線などを決める画面を開きます。","Ctrl+1","⌘+1",PAGE,[]],
+    ["xl-number","excel","桁区切りの数値にする","3桁ごとに区切った数値の表示にします。","Ctrl+Shift+1","Ctrl+Shift+1",PAGE,["xl-format"]],
+    ["xl-currency","excel","通貨の表示にする","金額を表す記号の付いた表示にします。","Ctrl+Shift+4","Ctrl+Shift+4",PAGE,["xl-number"]],
+    ["xl-percent","excel","パーセント表示にする","0.25を25%のように表示します。","Ctrl+Shift+5","Ctrl+Shift+5",PAGE,["xl-number"]],
+    ["xl-paste-special","excel","形式を選んで貼り付け","値だけ、書式だけなど、貼り付け方を選ぶ画面を開きます。","Ctrl+Alt+V","Ctrl+⌘+V",PAGE,["xl-format"]],
+    ["xl-next-sheet","excel","次のシートへ","右隣のシートに移ります。","Ctrl+PageDown","Option+ArrowRight",["browser","page"],[]],
+    ["xl-prev-sheet","excel","前のシートへ","左隣のシートに移ります。","Ctrl+PageUp","Option+ArrowLeft",["browser","page"],["xl-next-sheet"]],
+    ["xl-new-sheet","excel","シートを追加","新しいシートを入れます。","Shift+F11","Shift+F11",["page","os"],["xl-next-sheet"]],
+    // Word (keys: Microsoft Support, "Keyboard shortcuts in Word")
+    ["wd-heading1","word","見出し1にする","段落を、いちばん大きな見出しにします。","Ctrl+Alt+1","⌘+Option+1",PAGE,[]],
+    ["wd-heading2","word","見出し2にする","段落を、2番目の大きさの見出しにします。","Ctrl+Alt+2","⌘+Option+2",PAGE,["wd-heading1"]],
+    ["wd-heading3","word","見出し3にする","段落を、3番目の大きさの見出しにします。","Ctrl+Alt+3","⌘+Option+3",PAGE,["wd-heading2"]],
+    ["wd-normal","word","標準の段落に戻す","見出しなどを、本文用の標準スタイルに戻します。","Ctrl+Shift+N","⌘+Shift+N",BROWSER,["wd-heading1"]],
+    ["wd-center","word","中央にそろえる","段落を行の中央にそろえます。","Ctrl+E","⌘+E",PAGE,[]],
+    ["wd-left","word","左にそろえる","段落を左にそろえます。","Ctrl+L","⌘+L",PAGE,["wd-center"]],
+    ["wd-right","word","右にそろえる","段落を右にそろえます。","Ctrl+R","⌘+R",PAGE,["wd-center"]],
+    ["wd-justify","word","両端にそろえる","段落の左右の端をそろえます。","Ctrl+J","⌘+J",PAGE,["wd-left"]],
+    ["wd-indent","word","段落を字下げする","段落全体を右へずらします。","Ctrl+M","Ctrl+Shift+M",PAGE,["wd-left"]],
+    ["wd-outdent","word","字下げを戻す","段落全体を左へ戻します。","Ctrl+Shift+M","⌘+Shift+M",PAGE,["wd-indent"]],
+    ["wd-hanging","word","2行目から字下げする","1行目を残して、2行目より後ろをずらします。","Ctrl+T","⌘+T",BROWSER,["wd-indent"]],
+    ["wd-space-single","word","行間を1行にする","段落の行間を1行分にします。","Ctrl+1","⌘+1",PAGE,[]],
+    ["wd-space-half","word","行間を1.5行にする","段落の行間を1.5行分にします。","Ctrl+5","⌘+5",PAGE,["wd-space-single"]],
+    ["wd-space-double","word","行間を2行にする","段落の行間を2行分にします。","Ctrl+2","⌘+2",PAGE,["wd-space-single"]],
+    ["wd-size-up","word","文字を大きくする","選んだ文字のサイズを上げます。","Ctrl+Shift+.","⌘+Shift+.",PAGE,[]],
+    ["wd-size-down","word","文字を小さくする","選んだ文字のサイズを下げます。","Ctrl+Shift+,","⌘+Shift+,",PAGE,["wd-size-up"]],
+    ["wd-case","word","大文字と小文字を切り替え","選んだ英字の大文字と小文字を切り替えます。","Shift+F3","Shift+F3",["page","os"],["wd-size-up"]],
+    ["wd-copy-format","word","書式をコピー","文字の内容ではなく、見た目だけをコピーします。","Ctrl+Alt+C","⌘+Option+C",PAGE,["wd-size-up"]],
+    ["wd-paste-format","word","書式を貼り付け","コピーした見た目を、選んだ文字に付けます。","Ctrl+Alt+V","⌘+Option+V",PAGE,["wd-copy-format"]],
+    ["wd-bullets","word","箇条書きにする","段落を箇条書きにします。","Ctrl+Shift+L","⌘+Shift+L",PAGE,[]],
+    ["wd-line-break","word","段落を変えずに改行","同じ段落のまま、次の行に移ります。","Shift+Enter","Shift+Return",PAGE,["wd-bullets"]],
+    ["wd-page-break","word","次のページから始める","カーソルの位置でページを区切ります。","Ctrl+Enter","⌘+Return",PAGE,["wd-line-break"]],
+    ["wd-replace","word","文字を置き換える","探した文字を別の文字に置き換える画面を開きます。","Ctrl+H","Ctrl+H",PAGE,[]],
+    ["wd-go-to","word","指定した場所へ移動","ページ番号などを指定して移る画面を開きます。","Ctrl+G","⌘+Option+G",PAGE,["wd-replace"]],
+    ["wd-comment","word","コメントを付ける","選んだところにコメントを付けます。","Ctrl+Alt+M","⌘+Option+A",PAGE,["wd-replace"]],
+    ["wd-track","word","変更履歴を記録","編集した内容を記録するかどうかを切り替えます。","Ctrl+Shift+E","⌘+Shift+E",PAGE,["wd-comment"]],
+    ["wd-footnote","word","脚注を入れる","ページの下に説明を書く脚注を入れます。","Ctrl+Alt+F","⌘+Option+F",PAGE,["wd-comment"]]
   ];
   // Same idea in another field. Shown when either side is selected on the map.
   const LINKS = [
     ["undo", "restore-tab"], ["select-all", "select-doc-end"], ["cut", "trash"], ["paste-plain", "bold"],
     ["next-tab", "switch-app"], ["prev-tab", "prev-desktop"], ["new-tab", "new-file-window"], ["close-tab", "quit-app"],
     ["find", "file-search"], ["address", "go-folder"], ["go-back", "parent-folder"], ["select-word", "copy"],
-    ["delete-word", "undo"], ["open-file", "new-file-window"], ["insert-link", "address"], ["zoom-in", "app-fullscreen"]
+    ["delete-word", "undo"], ["open-file", "new-file-window"], ["insert-link", "address"], ["zoom-in", "app-fullscreen"],
+    ["select-all", "xl-region"], ["paste-plain", "xl-paste-special"], ["next-tab", "xl-next-sheet"], ["doc-end", "xl-edge"], ["rename", "xl-edit"],
+    ["bold", "wd-heading1"], ["find", "wd-replace"], ["copy", "wd-copy-format"], ["zoom-in", "wd-size-up"], ["xl-newline", "wd-line-break"]
   ];
   const SHORTCUTS = raw.map(([id, category, title, description, win, mac, capture, requires]) => Object.freeze({
     id, category, title, description, win, mac,

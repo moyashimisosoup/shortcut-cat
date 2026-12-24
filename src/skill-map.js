@@ -5,13 +5,14 @@
   root.ShortcutCatMap = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const HUB_RADIUS = 235, FIRST = 165, STEP = 140, STRETCH = 1.2, MARGIN = 240;
+  const FIRST = 165, STEP = 140, STRETCH = 1.2, MARGIN = 240;
   const BOX = { w: 122, h: 108 }; // room for one key and its two-line name
   const ZOOMS = [0.4, 0.55, 0.7, 0.85, 1, 1.25];
 
   // Fields share the circle by number of branch tips, then nodes push apart until no labels overlap.
   // Everything follows from the curriculum, so new skills or fields need no coordinates.
   function layout({ CATEGORIES, SHORTCUTS, BY_ID, LINKS, SCENARIOS }) {
+    const hubRadius = Math.max(235, CATEGORIES.length * 38); // more fields need a wider first ring
     const nodes = [{ id: "start", kind: "start", depth: 0, x: 0, y: 0 }], byId = { start: nodes[0] }, edges = [];
     const add = (node, parent) => {
       node.parent = parent; node.children = []; byId[node.id] = node; nodes.push(node);
@@ -38,7 +39,7 @@
     const tips = node => node.children?.length ? node.children.reduce((sum, child) => sum + tips(child), 0) : 1;
     const place = (node, from, to) => {
       if (node.kind !== "start") {
-        const angle = (from + to) / 2, r = node.kind === "hub" ? HUB_RADIUS : HUB_RADIUS + FIRST + STEP * (node.depth - 1);
+        const angle = (from + to) / 2, r = node.kind === "hub" ? hubRadius : hubRadius + FIRST + STEP * (node.depth - 1);
         node.x = Math.cos(angle) * r * STRETCH; node.y = Math.sin(angle) * r;
       }
       let at = from;
@@ -62,7 +63,7 @@
     }
     const minX = Math.min(...nodes.map(n => n.x)) - MARGIN, minY = Math.min(...nodes.map(n => n.y)) - MARGIN;
     for (const n of nodes) { n.x = Math.round(n.x - minX); n.y = Math.round(n.y - minY); }
-    return { nodes, byId, edges, width: Math.max(...nodes.map(n => n.x)) + MARGIN, height: Math.max(...nodes.map(n => n.y)) + MARGIN };
+    return { nodes, byId, edges, hubRadius, width: Math.max(...nodes.map(n => n.x)) + MARGIN, height: Math.max(...nodes.map(n => n.y)) + MARGIN };
   }
 
   // node(n) returns the button for one node, edge(e) the class names for one line.
@@ -73,7 +74,7 @@
         '" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
     }).join("");
     const c = map.byId.start;
-    const rings = [0, 1, 2, 3].map(i => HUB_RADIUS + FIRST + STEP * i)
+    const rings = [0, 1, 2, 3].map(i => map.hubRadius + FIRST + STEP * i)
       .map(r => '<ellipse class="map-ring" cx="' + c.x + '" cy="' + c.y + '" rx="' + r * STRETCH + '" ry="' + r + '"/>').join("");
     return '<div class="skill-map" id="skill-map"><div class="map-view" role="group" aria-label="スキルの地図。矢印キーで隣のスキルへ移れます">' +
       '<div class="map-size"><div class="map-world" style="width:' + map.width + "px;height:" + map.height + 'px">' +

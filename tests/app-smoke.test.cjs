@@ -89,21 +89,22 @@ test("skill tree and dictionary render from navigation", () => {
 test("keyboard view shows a key's skills, follows real presses and practices one key", () => {
   const ui = startApp(true, "#keyboard");
   assert.match(ui.main.innerHTML, /キーボードの地図/);
-  assert.match(ui.main.innerHTML, /aria-label="Cキー、1個中0個を習得"/);
+  assert.match(ui.main.innerHTML, /aria-label="Bキー、1個中0個を習得"/);
   ui.key("t", { ctrlKey: false, key: "Process" });
   assert.match(ui.main.innerHTML, /新しいタブ/);
   assert.match(ui.main.innerHTML, /閉じたタブを復元/);
   assert.match(ui.main.innerHTML, /kb-key pair" data-key="Ctrl"/);
   ui.click({ keyPractice: "T" });
-  assert.match(ui.main.innerHTML, /キー別の練習 1 \/ 2/);
-  for (let i = 0; i < 2; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  const n = Math.min(5, core.SHORTCUTS.filter(x => x.win.split("+").includes("T")).length);
+  assert.ok(ui.main.innerHTML.includes("キー別の練習 1 / " + n));
+  for (let i = 0; i < n; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
   assert.match(ui.main.innerHTML, /キーボードの地図/);
 });
 test("a learned key turns full, and the key layout is remembered", () => {
   const ui = startApp(true, "#keyboard");
-  for (let i = 0; i < 2; i++) { ui.click({ goPractice: "copy" }); ui.key("c"); }
+  for (let i = 0; i < 2; i++) { ui.click({ goPractice: "bold" }); ui.key("b"); }
   ui.navigate("keyboard");
-  assert.match(ui.main.innerHTML, /kb-key full selected" data-key="C"/);
+  assert.match(ui.main.innerHTML, /kb-key full" data-key="B"/);
   ui.click({ keyLayout: "us" });
   assert.equal(ui.storage.get("shortcut-cat-layout"), "us");
   assert.match(ui.main.innerHTML, /= \+/);

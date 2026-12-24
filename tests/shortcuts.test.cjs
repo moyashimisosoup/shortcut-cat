@@ -159,6 +159,19 @@ test("older records use the hints still visible in their recent answers", () => 
   assert.equal(core.level(p, "copy"), 1);
   assert.equal(core.safeProgress(p).items.copy.assisted, 2);
 });
+test("symbols that move between JIS and US keyboards are judged by what they type", () => {
+  const press = (id, os, e) => core.matchesShortcut({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...e }, core.BY_ID[id], os);
+  assert.ok(press("xl-sum", "win", { altKey: true, shiftKey: true, key: "=", code: "Minus" }), "JIS =");
+  assert.ok(press("xl-sum", "win", { altKey: true, key: "=", code: "Equal" }), "US =");
+  assert.ok(!press("xl-sum", "win", { altKey: true, key: "-", code: "Minus" }));
+  assert.ok(press("xl-insert", "win", { ctrlKey: true, shiftKey: true, key: "+", code: "Semicolon" }), "JIS +");
+  assert.ok(press("xl-insert", "win", { ctrlKey: true, shiftKey: true, key: "+", code: "Equal" }), "US +");
+  assert.ok(!press("xl-insert", "win", { ctrlKey: true, key: ";", code: "Semicolon" }), "Ctrl+; is today's date, not insert");
+  assert.ok(press("xl-date", "win", { ctrlKey: true, key: ";", code: "Semicolon" }));
+  assert.ok(press("xl-percent", "win", { ctrlKey: true, shiftKey: true, key: "%", code: "Digit5" }));
+  assert.ok(press("wd-size-up", "win", { ctrlKey: true, shiftKey: true, key: ">", code: "Period" }));
+  assert.ok(press("wd-comment", "mac", { metaKey: true, altKey: true, key: "å", code: "KeyA" }));
+});
 test("manual confirmations never count as automatic correct", () => {
   let p = core.initialProgress();
   for (let i = 0; i < 8; i++) p = core.record(p, "copy", "manual");

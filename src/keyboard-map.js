@@ -7,9 +7,9 @@
   "use strict";
   const LAYOUTS = ["jis", "us"];
   const MAIN = 15, NAV = 15.5, FIRST_ROW = 1.2; // in key widths; the function row sits a little apart
-  // token is the key name used in curriculum.js. Keys without one are drawn only to keep the shape familiar.
-  const key = (token, w = 1, label = token) => ({ token, label, w });
-  const blank = (label, w = 1) => ({ token: "", label, w });
+  // tokens are the key names used in curriculum.js; a symbol key can carry two. Keys without one only keep the shape familiar.
+  const key = (token, w = 1, label = token, also = []) => ({ token, tokens: [token, ...also], label, w });
+  const blank = (label, w = 1) => ({ token: "", tokens: [], label, w });
   const letters = text => text.split("").map(c => key(c));
   const range = (n, make) => Array.from({ length: n }, (_, i) => make(i + 1));
 
@@ -20,12 +20,12 @@
     const space = w => key("Space", w), cmd = w => key("⌘", w), alt = w => key("Alt", w), win = w => key("Win", w);
     return [
       [key("Esc", 1.5), ...range(12, n => key("F" + n, 1.125))],
-      jis ? [...(mac ? [key("1", 1.5)] : [blank("半/全"), key("1")]), ...letters("234567890"), key("-"), blank("^"), blank("¥"), erase(mac ? 1.5 : 1)]
-        : [blank("`"), ...letters("1234567890"), key("-"), key("Plus", 1, "= +"), erase(2)],
+      jis ? [...(mac ? [key("1", 1.5)] : [blank("半/全"), key("1")]), ...letters("234567890"), key("-", 1, "- =", ["="]), blank("^"), blank("¥"), erase(mac ? 1.5 : 1)]
+        : [blank("`"), ...letters("1234567890"), key("-"), key("Plus", 1, "= +", ["="]), erase(2)],
       jis ? [key("Tab", 1.75), ...letters("QWERTYUIOP"), blank("@"), key("["), enter(1.25, 2)]
         : [key("Tab", 1.5), ...letters("QWERTYUIOP"), key("["), key("]"), blank("＼", 1.5)],
       [jis && mac ? key("Ctrl", 1.75) : blank("Caps", 1.75), ...letters("ASDFGHJKL"),
-        ...(jis ? [key("Plus", 1, "; +"), blank(":"), key("]")] : [blank(";"), blank("'"), enter(2.25)])],
+        ...(jis ? [key("Plus", 1, "; +", [";"]), blank(":"), key("]")] : [key(";"), blank("'"), enter(2.25)])],
       [key("Shift", 2.25), ...letters("ZXCVBNM"), key(","), key("."), blank("/"), ...(jis ? [blank("_"), key("Shift", 1.75)] : [key("Shift", 2.75)])],
       mac ? (jis ? [blank("caps"), key("Option", 1.25), cmd(1.5), blank("英数", 1.25), space(3.5), blank("かな", 1.25), cmd(1.25), key("Fn")]
         : [key("Fn"), key("Ctrl"), key("Option", 1.25), cmd(1.5), space(4.75), cmd(1.25), key("Option", 1.25)])
@@ -47,7 +47,7 @@
       arrow("Left", "←", 12, y); arrow("Up", "↑", 13, y, 0.5); arrow("Down", "↓", 13, y + 0.5, 0.5); arrow("Right", "→", 14, y);
     } else {
       [["PrtSc", "Scr", "Pause"], ["Ins", "Home", "PgUp"], ["Delete", "End", "PgDn"]].forEach((row, r) => row.forEach((name, i) =>
-        put(["PrtSc", "Home", "Delete", "End"].includes(name) ? key(name) : blank(name), NAV + i, top(r))));
+        put(["Pause", "Scr", "Ins"].includes(name) ? blank(name) : name.startsWith("Pg") ? key(name === "PgUp" ? "PageUp" : "PageDown", 1, name) : key(name), NAV + i, top(r))));
       arrow("Up", "↑", NAV + 1, top(4)); arrow("Left", "←", NAV, top(5)); arrow("Down", "↓", NAV + 1, top(5)); arrow("Right", "→", NAV + 2, top(5));
     }
     return { keys, width: os === "mac" ? MAIN : NAV + 3, height: FIRST_ROW + 5 };

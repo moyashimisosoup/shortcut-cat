@@ -31,7 +31,7 @@ test("arrow keys alone can reach every node", () => {
 test("a new field needs only data, and circular order is reported", () => {
   const skill = (id, requires) => ({ id, category: "excel", title: id, requires });
   const more = [...core.SHORTCUTS, skill("excel-a", []), skill("excel-b", ["excel-a"]), skill("excel-c", ["excel-a"])];
-  const extended = { ...core, CATEGORIES: [...core.CATEGORIES, { id: "excel", label: "Excel" }], SHORTCUTS: more, BY_ID: Object.fromEntries(more.map(x => [x.id, x])) };
+  const extended = { ...core, CATEGORIES: [...core.CATEGORIES, { id: "extra", label: "Extra" }], SHORTCUTS: more, BY_ID: Object.fromEntries(more.map(x => [x.id, x])) };
   assert.equal(layout(extended).byId["excel-c"].parent, "excel-a");
   assert.throws(() => layout({ ...core, SHORTCUTS: [...core.SHORTCUTS, skill("x", ["y"]), skill("y", ["x"])] }), /Circular/);
 });
