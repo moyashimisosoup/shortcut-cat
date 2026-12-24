@@ -1,6 +1,7 @@
 "use strict";
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
+const {SHORTCUTS,CATEGORIES,SCENARIOS}=require("../src/shortcuts.js");
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".png":"image/png",".gif":"image/gif",".webmanifest":"application/manifest+json"};
@@ -15,7 +16,7 @@ const server=http.createServer((req,res)=>{
  const url="http://127.0.0.1:"+server.address().port+"/";
  let browser;
  try{
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,channel:process.env.SMOKE_CHANNEL||undefined});
   const page=await browser.newPage({viewport:{width:1120,height:800}});
   const errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url+"#practice");
@@ -62,13 +63,18 @@ const server=http.createServer((req,res)=>{
   await page.locator(".review-panel").waitFor();
   await page.goto(url+"#tree");
   await page.locator(".skill-evidence").waitFor();
-  assert.equal(await page.locator(".skill-tree-node").count(),6);
-  await page.locator('[data-node="paste"]').click();
+  assert.equal(await page.locator(".map-node").count(),SHORTCUTS.length+CATEGORIES.length+SCENARIOS.length);
+  const onNode=id=>page.locator('.map-node[data-node="'+id+'"]');
+  const inside=await onNode("copy").evaluate(el=>{const a=el.getBoundingClientRect(),b=el.closest(".map-view").getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom;});
+  assert.ok(inside,"selected skill starts inside the visible map");
+  await onNode("copy").focus();await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),"undo");
+  await onNode("paste").click();
   assert.match(await page.locator(".skill-detail h2").innerText(),/貼り付け/);
   await page.locator('.skill-view-switch [data-view="skills"]').click();
-  assert.equal(await page.locator(".skill-list-row").count(),30);
+  assert.equal(await page.locator(".skill-list-row").count(),SHORTCUTS.length);
   await page.locator("#skill-category").selectOption("browser");
-  assert.equal(await page.locator(".skill-list-row").count(),6);
+  assert.equal(await page.locator(".skill-list-row").count(),SHORTCUTS.filter(x=>x.category==="browser").length);
   await page.locator("[data-skill-reset]").click();
   await page.locator("#skill-query").fill("⌘+C");
   assert.equal(await page.locator(".skill-list-row").count(),1);
@@ -101,11 +107,11 @@ const server=http.createServer((req,res)=>{
   const treeWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
   assert.ok(treeWidth.s<=treeWidth.w+1,JSON.stringify(treeWidth));
   await mobile.locator('.skill-view-switch [data-view="skills"]').click();
-  assert.equal(await mobile.locator(".skill-list-row").count(),30);
+  assert.equal(await mobile.locator(".skill-list-row").count(),SHORTCUTS.length);
   const listWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
   assert.ok(listWidth.s<=listWidth.w+1,JSON.stringify(listWidth));
   await mobile.locator("#skill-filter").selectOption("new");
-  assert.equal(await mobile.locator(".skill-list-row").count(),29);
+  assert.equal(await mobile.locator(".skill-list-row").count(),SHORTCUTS.length-1);
   await mobile.locator('[data-skill-id="copy"] [data-go-practice]').click();
   await mobile.locator(".training-panel").waitFor();
   await page.goto(url+"#scenarios");
@@ -127,7 +133,7 @@ const server=http.createServer((req,res)=>{
   await offlinePage.locator('[data-favorite="copy"]').click();
   await offlineContext.setOffline(true);
   await offlinePage.reload();
-  assert.equal(await offlinePage.locator(".skill-list-row").count(),30);
+  assert.equal(await offlinePage.locator(".skill-list-row").count(),SHORTCUTS.length);
   await offlinePage.locator("#skill-filter").selectOption("favorite");
   assert.equal(await offlinePage.locator(".skill-list-row").count(),1);
   await offlinePage.locator('[data-focused="start"]').click();

@@ -23,7 +23,7 @@ jobs:
         run: |
           mkdir -p _site/src _site/icons _site/assets
           cp index.html styles.css app.webmanifest sw.js _site/
-          cp src/shortcuts.js src/app.js _site/src/
+          cp src/curriculum.js src/shortcuts.js src/skill-map.js src/app.js _site/src/
           cp icons/icon-192.png icons/icon-512.png _site/icons/
           cp assets/cat-*.png assets/cat-*.gif _site/assets/
           test -s _site/index.html

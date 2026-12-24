@@ -1,53 +1,12 @@
-/* Shortcut Cat: public, dependency-free curriculum and key-matching functions. */
+/* Shortcut Cat: dependency-free key matching, progress and review logic. Data lives in curriculum.js. */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
+  const isNode = typeof module === "object" && module.exports;
+  const api = factory(isNode ? require("./curriculum.js") : root.ShortcutCatCurriculum);
+  if (isNode) module.exports = api;
   root.ShortcutCatCore = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (curriculum) {
   "use strict";
-  const CATEGORIES = [
-    { id: "basic", label: "基本操作", icon: "◉", description: "最初に覚えたい、毎日使うキー" },
-    { id: "editing", label: "文章編集", icon: "✎", description: "文書・メールの操作を軽快に" },
-    { id: "browser", label: "ブラウザ", icon: "▤", description: "タブの行き来をもっと素早く" },
-    { id: "window", label: "ウィンドウ", icon: "▣", description: "画面・アプリを切り替える" },
-    { id: "files", label: "ファイル管理", icon: "▧", description: "フォルダーを扱う基本動作" }
-  ];
-  // Only safe-ish shortcuts are offered for Web key capture; OS/browser reserved ones use self-check.
-  // Even auto entries can be intercepted by a browser. Every practice question has a fallback.
-  const raw = [
-    ["copy","basic","コピーする","選択した文字やファイルをコピーします。","Ctrl+C","⌘+C",1],
-    ["paste","basic","貼り付ける","コピーした内容を貼り付けます。","Ctrl+V","⌘+V",1],
-    ["cut","basic","切り取る","選択したものを切り取り、別の場所に移します。","Ctrl+X","⌘+X",1],
-    ["undo","basic","元に戻す","直前の操作を取り消します。","Ctrl+Z","⌘+Z",1],
-    ["redo","basic","やり直す","取り消した操作をやり直します。","Ctrl+Y","⌘+Shift+Z",1],
-    ["select-all","basic","すべて選択","表示中の文章などをまとめて選択します。","Ctrl+A","⌘+A",1],
-    ["bold","editing","太字にする","対応するエディターで太字を切り替えます。","Ctrl+B","⌘+B",1],
-    ["italic","editing","斜体にする","対応するエディターで斜体を切り替えます。","Ctrl+I","⌘+I",0],
-    ["underline","editing","下線を付ける","対応するエディターで下線を切り替えます。","Ctrl+U","⌘+U",0],
-    ["find","editing","ページ内を検索","開いているページや文書の文字を探します。","Ctrl+F","⌘+F",0],
-    ["save","editing","保存する","対応するアプリで現在の内容を保存します。","Ctrl+S","⌘+S",0],
-    ["print","editing","印刷する","印刷画面を開きます。","Ctrl+P","⌘+P",0],
-    ["new-tab","browser","新しいタブ","ブラウザで新しいタブを開きます。","Ctrl+T","⌘+T",0],
-    ["close-tab","browser","タブを閉じる","現在のタブを閉じます。","Ctrl+W","⌘+W",0],
-    ["restore-tab","browser","閉じたタブを復元","直前に閉じたタブを復元します。","Ctrl+Shift+T","⌘+Shift+T",0],
-    ["next-tab","browser","次のタブへ","右隣のブラウザタブに移動します。","Ctrl+Tab","Ctrl+Tab",0],
-    ["prev-tab","browser","前のタブへ","左隣のブラウザタブに移動します。","Ctrl+Shift+Tab","Ctrl+Shift+Tab",0],
-    ["address","browser","アドレスバーへ","ブラウザのアドレス入力欄を選択します。","Ctrl+L","⌘+L",0],
-    ["switch-app","window","アプリを切り替える","開いているアプリの切り替え画面を使います。","Alt+Tab","⌘+Tab",0],
-    ["desktop","window","デスクトップを表示","開いているウィンドウをよけてデスクトップを見ます。","Win+D","Fn+F11",0],
-    ["screen-shot","window","範囲スクリーンショット","画面の指定範囲を画像として取得します。","Win+Shift+S","⌘+Shift+4",0],
-    ["lock","window","画面をロック","端末をロックします。","Win+L","Ctrl+⌘+Q",0],
-    ["minimize","window","ウィンドウをしまう","Windowsは現在のウィンドウを縮小/最小化、Macは最小化します。","Win+ArrowDown","⌘+M",0],
-    ["app-fullscreen","window","画面を広く使う","Windowsは最大化、Macは対応アプリをフルスクリーンにします。","Win+ArrowUp","Ctrl+⌘+F",0],
-    ["new-folder","files","新しいフォルダー","エクスプローラー / Finderでフォルダーを作成します。","Ctrl+Shift+N","⌘+Shift+N",0],
-    ["rename","files","名前を変更","選択中のファイル名・フォルダー名を変更します。","F2","Return",0],
-    ["file-search","files","ファイルを探す","Windows検索 / MacのSpotlightを開きます。","Win+S","⌘+Space",0],
-    ["file-info","files","ファイル情報を見る","Windowsのプロパティ / Macの情報を見る画面を開きます。","Alt+Enter","⌘+I",0],
-    ["trash","files","ごみ箱に移す","選択中のファイルをごみ箱へ移します。","Delete","⌘+Delete",0],
-    ["new-file-window","files","管理ウィンドウを開く","エクスプローラー / Finderで新しいウィンドウを開きます。","Ctrl+N","⌘+N",0]
-  ];
-  const SHORTCUTS = raw.map(([id, category, title, description, win, mac, auto]) =>
-    Object.freeze({ id, category, title, description, win, mac, auto: Boolean(auto) }));
+  const { CATEGORIES, SHORTCUTS, LINKS } = curriculum;
   const BY_ID = Object.fromEntries(SHORTCUTS.map(item => [item.id, item]));
   // Curated snapshots of fictitious tasks, not an actual editor/clipboard or browser.
   const SCENARIOS=[
@@ -90,41 +49,64 @@
     runs[id]={runs:Math.min(100000,old.runs+1),physical:Math.min(100000,old.physical+(physical?1:0)),lastDay:day};
     out.scenarioRuns=runs;return out;
   }
-  const modifierTokens = new Set(["ctrl","⌘","cmd","command","shift","alt","option","win","fn"]);
+  const MODIFIERS = { ctrl: "ctrlKey", "⌘": "metaKey", shift: "shiftKey", alt: "altKey", option: "altKey" };
+  const KEY_LABELS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Plus: "+" };
+  const keyLabel = key => KEY_LABELS[key] || key;
   function parseCombo(combo) {
     if (typeof combo !== "string" || !combo) return null;
     const tokens = combo.split("+").map(token => token.trim());
-    const last = tokens[tokens.length - 1];
-    return { modifiers: tokens.slice(0, -1).map(t => t.toLowerCase()), key: last };
+    return { modifiers: tokens.slice(0, -1).map(t => t.toLowerCase()), key: tokens[tokens.length - 1] };
   }
-  const BROWSER_RESERVED = new Set(["new-tab","close-tab","restore-tab","next-tab","prev-tab","address","find","save","print","new-folder","new-file-window","italic","underline"]);
-  function practiceMode(item, locked = false) {
-    if (!item) return "virtual";
-    if (item.auto) return "physical";
-    return locked && BROWSER_RESERVED.has(item.id) ? "physical" : "virtual";
+  const comboFor = (item, os) => os === "mac" ? item.mac : item.win;
+  function practiceMode(item, locked = false, os = "win") {
+    const owner = item?.capture?.[os === "mac" ? "mac" : "win"];
+    return owner === "page" || (locked && owner === "browser") ? "physical" : "virtual";
   }
   function matchesVirtual(selected, item, os) {
     if (!item || !Array.isArray(selected)) return false;
-    const parts = (os === "mac" ? item.mac : item.win).split("+").map(x => x.toLowerCase());
+    const parts = comboFor(item, os).split("+").map(x => x.toLowerCase());
     const actual = selected.map(x => x.toLowerCase());
     return parts.length === actual.length && parts.every(x => actual.includes(x)) && new Set(actual).size === actual.length;
   }
+  // One name per physical key, using the words printed on each OS's keyboard.
+  function eventKey(event, os) {
+    const key = String(event.key || ""), code = String(event.code || "");
+    if (key === " " || code === "Space") return "Space";
+    if (key === "Escape") return "Esc";
+    if (os === "mac" && key === "Enter") return "Return";
+    if (os === "mac" && key === "Backspace") return "Delete";
+    // Shift and Option change event.key, so read letters and digits from the key position.
+    if ((event.altKey || event.shiftKey) && /^(Key[A-Z]|Digit\d)$/.test(code)) return code.slice(-1);
+    return key.length === 1 ? key.toUpperCase() : key;
+  }
+  // "+" is Shift+; on JIS, Shift+= on US and its own key on a number pad. All of them zoom in.
+  const isPlus = event => ["+", "=", ";"].includes(event.key) || event.code === "NumpadAdd";
   function matchesShortcut(event, item, os, locked = false) {
-    if (!event || !item || practiceMode(item, locked) !== "physical") return false;
-    const combo = parseCombo(os === "mac" ? item.mac : item.win);
-    if (!combo) return false;
-    const m = combo.modifiers;
-    if (m.some(mod => !modifierTokens.has(mod))) return false;
-    if (m.includes("win") || m.includes("fn")) return false;
+    if (!event || !item || practiceMode(item, locked, os) !== "physical") return false;
+    const combo = parseCombo(comboFor(item, os));
+    if (!combo || combo.modifiers.some(mod => !MODIFIERS[mod])) return false;
+    const plus = combo.key === "Plus";
+    const wanted = new Set(combo.modifiers.map(mod => MODIFIERS[mod]));
+    if (!["ctrlKey", "metaKey", "altKey", "shiftKey"].every(flag => (plus && flag === "shiftKey") || Boolean(event[flag]) === wanted.has(flag))) return false;
+    if (plus) return isPlus(event);
     const expected = combo.key.toLowerCase();
-    const actual = String(event.key || "").toLowerCase();
-    const code = String(event.code || "").toLowerCase();
-    const keyMatch = actual === expected || code === "key" + expected || code === "digit" + expected;
-    return keyMatch &&
-      Boolean(event.ctrlKey) === m.includes("ctrl") &&
-      Boolean(event.metaKey) === (m.includes("⌘") || m.includes("cmd") || m.includes("command")) &&
-      Boolean(event.shiftKey) === m.includes("shift") &&
-      Boolean(event.altKey) === (m.includes("alt") || m.includes("option"));
+    return eventKey(event, os).toLowerCase() === expected || String(event.key || "").toLowerCase() === expected ||
+      String(event.code || "").toLowerCase() === "key" + expected;
+  }
+  // Is this key press an answer, or just the learner scrolling, tabbing, zooming or reloading?
+  function isAnswerAttempt(event) {
+    const key = String(event?.key || "");
+    if (/^(Control|Meta|Shift|Alt|AltGraph|CapsLock|Tab|Escape|Process|Dead|Unidentified|F5|F11|F12)$/.test(key)) return false;
+    const move = /^(Home|End|Arrow(Up|Down|Left|Right)|Delete|Backspace)$/.test(key);
+    if (event.ctrlKey || event.metaKey) return (key.length === 1 && !/^[-+=;0]$/.test(key)) || move;
+    if (event.altKey) return key.length === 1 || move;
+    if (event.shiftKey) return move;
+    return /^(Home|End|Delete|F\d+)$/.test(key);
+  }
+  function describeKeys(event, os) {
+    const mac = os === "mac";
+    return [event.ctrlKey && "Ctrl", event.metaKey && (mac ? "⌘" : "Win"), event.altKey && (mac ? "Option" : "Alt"),
+      event.shiftKey && "Shift", keyLabel(eventKey(event, os))].filter(Boolean).join(" + ");
   }
   function calendarDay(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
@@ -137,11 +119,13 @@
     return d.toISOString().slice(0,10);
   }
   function initialProgress() { return { version: 1, items: {} }; }
+  // A cached older version must not erase records of skills added later, so unknown ids are kept.
+  const validId = id => typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(id);
   function safeProgress(value) {
     if (!value || value.version !== 1 || typeof value.items !== "object" || !value.items) return initialProgress();
     const items = {};
     for (const [id, stat] of Object.entries(value.items)) {
-      if (!BY_ID[id] || !stat || typeof stat !== "object") continue;
+      if (!validId(id) || !stat || typeof stat !== "object") continue;
       items[id] = {
         attempts: Math.max(0, Math.min(100000, Number(stat.attempts) || 0)),
         correct: Math.max(0, Math.min(100000, Number(stat.correct) || 0)),
@@ -153,18 +137,18 @@
         recent: Array.isArray(stat.recent) ? stat.recent.filter(e=>e && ["correct","wrong","manual","virtual"].includes(e.kind) && calendarDay(e.day)).slice(-8).map(e=>({kind:e.kind,day:e.day,assisted:e.assisted===true})) : []
       };
     }
-    const favorites=Array.isArray(value.favorites)?[...new Set(value.favorites.filter(id=>typeof id==="string"&&Object.hasOwn(BY_ID,id)))]:[];
+    const favorites=Array.isArray(value.favorites)?[...new Set(value.favorites.filter(validId))]:[];
     const scenarioRuns={};
-    for(const s of SCENARIOS){
-      const v=value.scenarioRuns?.[s.id];if(!v||typeof v!=="object")continue;
+    for(const [id,v] of Object.entries(value.scenarioRuns||{})){
+      if(!validId(id)||!v||typeof v!=="object")continue;
       const runs=Math.floor(Math.max(0,Math.min(100000,Number(v.runs)||0)));
       if(!runs)continue;
-      scenarioRuns[s.id]={runs,physical:Math.floor(Math.max(0,Math.min(runs,Number(v.physical)||0))),lastDay:calendarDay(v.lastDay)};
+      scenarioRuns[id]={runs,physical:Math.floor(Math.max(0,Math.min(runs,Number(v.physical)||0))),lastDay:calendarDay(v.lastDay)};
     }
     return { version: 1, items, ...(favorites.length?{favorites}:{}), ...(Object.keys(scenarioRuns).length?{scenarioRuns}:{}) };
   }
   function record(progress, id, kind, date, options = {}) {
-    if (!BY_ID[id] || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
+    if (!Object.hasOwn(BY_ID,id) || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
     const result = safeProgress(progress);
     const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, virtual: 0, days: [], manualDays: [] };
     current.attempts += 1;
@@ -241,6 +225,10 @@
     return items.map(item=>({item,...reviewInfo(progress,item.id,today)}))
       .filter(x=>x.state!=="later").sort((a,b)=>priority(a)-priority(b)||a.due.localeCompare(b.due)).slice(0,Math.max(0,limit));
   }
+  // "open" = everything just before it is learned. Used to suggest, never to lock.
+  const isOpen=(progress,item)=>item.requires.every(id=>level(progress,id)>=2);
+  const nextSkills=id=>SHORTCUTS.filter(item=>item.requires.includes(id));
+  const relatedSkills=id=>LINKS.filter(pair=>pair.includes(id)).map(pair=>BY_ID[pair[0]===id?pair[1]:pair[0]]);
   const SKILL_FILTERS=["all","new","learning","learned","physical","alternate","due","weak","favorite"];
   const SKILL_SORTS=["curriculum","level","weak","due"];
   function toggleFavorite(progress,id) {
@@ -252,7 +240,7 @@
     return result;
   }
   function focusedQueue(items,limit=5) {
-    return [...new Set(items.map(item=>item.id).filter(id=>Object.hasOwn(BY_ID,id)))].slice(0,Math.max(0,Math.min(30,limit)));
+    return [...new Set(items.map(item=>item.id).filter(id=>Object.hasOwn(BY_ID,id)))].slice(0,Math.max(0,limit));
   }
   function skillList(progress,os,today,options={}) {
     const category=options.category||"all",filter=options.filter||"all";
@@ -263,7 +251,7 @@
       if(category!=="all"&&item.category!==category)return false;
       if(!SKILL_FILTERS.includes(filter))return false;
       const matches={all:true,new:e.level===0,learning:e.level===1,learned:e.level>=2,physical:e.physical>=2,alternate:e.alternative>=2,due:review.state==="due",weak:review.weak,favorite:(progress?.favorites||[]).includes(item.id)};
-      return matches[filter]&&(!q||[item.title,item.description,os==="mac"?item.mac:item.win,CATEGORIES.find(c=>c.id===item.category)?.label].some(v=>normalize(v).includes(q)));
+      return matches[filter]&&(!q||[item.title,item.description,comboFor(item,os),comboFor(item,os).split("+").map(keyLabel).join("+"),CATEGORIES.find(c=>c.id===item.category)?.label].some(v=>normalize(v).includes(q)));
     });
     const order=options.sort||"curriculum";
     const dueKey=item=>{const info=reviewInfo(progress,item.id,today);return info.state==="new"?"9999-99-99":info.due||"0000-00-00";};
@@ -272,5 +260,5 @@
     else if(order==="due")items.sort((a,b)=>dueKey(a).localeCompare(dueKey(b)));
     return items;
   }
-  return { SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  return { LINKS, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });
