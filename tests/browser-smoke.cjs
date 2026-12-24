@@ -23,9 +23,9 @@ const server=http.createServer((req,res)=>{
   await page.locator('[data-os-choice="win"]').click();
   await page.locator("#key-capture").waitFor();
   assert.equal(await page.evaluate(()=>document.fullscreenElement),null);
-  await page.keyboard.press("Control+c");
+  // The happy pose lasts 850 ms, so start watching before the key press.
+  await Promise.all([page.locator(".c08-happy").waitFor(),page.keyboard.press("Control+c")]);
   await page.locator(".feedback.success").waitFor();
-  await page.locator(".c08-happy").waitFor();
   const cat=await page.locator(".practice-cat").evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight,background:getComputedStyle(el).backgroundImage}));
   assert.equal(cat.w,cat.h);assert.match(cat.background,/cat-c08-atlas.png/);
   await page.locator(".practice-cat.c08-idle").waitFor();
@@ -71,6 +71,14 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.node),"undo");
   await onNode("paste").click();
   assert.match(await page.locator(".skill-detail h2").innerText(),/貼り付け/);
+  await page.locator('.skill-view-switch [data-view="keyboard"]').click();
+  await page.locator('[data-key="C"]').focus();await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),"V");
+  await page.keyboard.press("t");
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),"T");
+  assert.equal(await page.locator("#key-panel .kb-skill").count(),SHORTCUTS.filter(x=>x.mac.split("+").includes("T")).length);
+  await page.locator('[data-key-layout="us"]').click();
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".kb-cap")].every(cap=>{const a=cap.getBoundingClientRect(),r=document.createRange();return [...cap.querySelectorAll("b,small")].every(el=>{r.selectNodeContents(el);const b=r.getBoundingClientRect();return b.left>=a.left&&b.right<=a.right&&b.top>=a.top&&b.bottom<=a.bottom;});})),"key labels fit");
   await page.locator('.skill-view-switch [data-view="skills"]').click();
   assert.equal(await page.locator(".skill-list-row").count(),SHORTCUTS.length);
   await page.locator("#skill-category").selectOption("browser");
@@ -114,6 +122,10 @@ const server=http.createServer((req,res)=>{
   assert.equal(await mobile.locator(".skill-list-row").count(),SHORTCUTS.length-1);
   await mobile.locator('[data-skill-id="copy"] [data-go-practice]').click();
   await mobile.locator(".training-panel").waitFor();
+  await mobile.goto(url+"#keyboard");
+  await mobile.locator('[data-key="A"]').click();
+  const board=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth,key:document.querySelector('[data-key="A"]').getBoundingClientRect().width}));
+  assert.ok(board.s<=board.w+1&&board.key>=44,JSON.stringify(board));
   await page.goto(url+"#scenarios");
   await page.locator('[data-scenario="duplicate-note"]').click();
   await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();

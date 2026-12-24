@@ -20,6 +20,7 @@ jobs:
           node --check src/curriculum.js
           node --check src/shortcuts.js
           node --check src/skill-map.js
+          node --check src/keyboard-map.js
           node --check src/app.js
           node --check sw.js
           node --check tests/shortcuts.test.cjs
