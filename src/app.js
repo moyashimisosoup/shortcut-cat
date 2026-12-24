@@ -499,10 +499,10 @@
   }
   function keyboardKeydown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
-    const token = keyboard.pressedToken(event), at = event.target?.dataset?.key;
-    if (token) {
-      if (skillsOn([token]).length) selectKey(token, Boolean(at));
-      else flash(token + "キーを使う操作は、まだありません。");
+    const pressed = keyboard.pressedToken(event), at = event.target?.dataset?.key;
+    if (pressed) {
+      if (skillsOn([pressed]).length) selectKey(pressed, Boolean(at));
+      else flash(pressed + "キーを使う操作は、まだありません。");
     } else if (at && String(event.key).startsWith("Arrow")) {
       event.preventDefault();
       const next = keyboard.neighbour(usableKeys(), at, event.key);
