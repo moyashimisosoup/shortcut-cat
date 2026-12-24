@@ -126,7 +126,10 @@
     const items = {};
     for (const [id, stat] of Object.entries(value.items)) {
       if (!validId(id) || !stat || typeof stat !== "object") continue;
+      // Older records lack hint totals; the last eight answers are the only evidence of them.
+      const hinted = (field, kind) => Math.max(0, Math.min(100000, Number(stat[field] ?? (Array.isArray(stat.recent) ? stat.recent.filter(e => e?.kind === kind && e.assisted === true).length : 0)) || 0));
       items[id] = {
+        assisted: hinted("assisted", "correct"), assistedVirtual: hinted("assistedVirtual", "virtual"),
         attempts: Math.max(0, Math.min(100000, Number(stat.attempts) || 0)),
         correct: Math.max(0, Math.min(100000, Number(stat.correct) || 0)),
         streak: Math.max(0, Math.min(1000, Number(stat.streak) || 0)),
@@ -150,20 +153,22 @@
   function record(progress, id, kind, date, options = {}) {
     if (!Object.hasOwn(BY_ID,id) || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
     const result = safeProgress(progress);
-    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, virtual: 0, days: [], manualDays: [] };
+    const current = result.items[id] || { attempts: 0, correct: 0, streak: 0, manual: 0, virtual: 0, assisted: 0, assistedVirtual: 0, days: [], manualDays: [] };
+    const hinted = options.assisted === true && ["correct","virtual"].includes(kind);
     current.attempts += 1;
+    if (hinted) current[kind === "correct" ? "assisted" : "assistedVirtual"] += 1;
     if (kind === "correct") {
       current.correct += 1;
-      current.streak += 1;
+      if (!hinted) current.streak += 1;
       const day = String(date || "").slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.days.includes(day)) current.days.push(day);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !hinted && !current.days.includes(day)) current.days.push(day);
       current.days = current.days.slice(-15);
     } else if (kind === "wrong") current.streak = 0;
     else {
       if (kind === "virtual") current.virtual += 1;
       else current.manual += 1;
       const day = String(date || "").slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !current.manualDays.includes(day)) current.manualDays.push(day);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && !hinted && !current.manualDays.includes(day)) current.manualDays.push(day);
       current.manualDays = current.manualDays.slice(-15);
     }
     const day=calendarDay(date);
@@ -171,25 +176,20 @@
     result.items[id] = current;
     return result;
   }
-  function level(progress, id) {
-    const stat = progress && progress.items && progress.items[id];
-    if (!stat || !stat.attempts) return 0;
-    if (stat.correct >= 5 && stat.streak >= 3 && stat.days && stat.days.length >= 2) return 3;
-    // Manual reviews can also progress, but require multiple separate days. UI marks them as self-checked.
-    if ((stat.manual + (stat.virtual || 0)) >= 5 && stat.manualDays && stat.manualDays.length >= 3) return 3;
-    if (stat.correct >= 3 || ((stat.manual + (stat.virtual || 0)) >= 3 && stat.manualDays && stat.manualDays.length >= 2)) return 2;
-    return 1;
-  }
-  // Keep historical level thresholds; describe the evidence supporting them separately.
+  function level(progress, id) { return skillEvidence(progress, id).level; }
+  // Low entrance, slow finish: two answers without the hint make a skill "learned";
+  // mastery takes five, spread over three days. Hinted answers count as practice only.
+  // Self-checks prove less, so on their own they always need separate days.
   function skillEvidence(progress,id) {
     const s=progress?.items?.[id];
-    if(!s?.attempts)return {level:0,physical:0,alternative:0,kind:"none",correct:0,virtual:0,manual:0};
+    if(!s?.attempts)return {level:0,physical:0,alternative:0,kind:"none",correct:0,virtual:0,manual:0,own:0,ownVirtual:0,days:0,otherDays:0};
     const correct=s.correct||0,virtual=s.virtual||0,manual=s.manual||0;
-    const physical=correct>=5 && s.streak>=3 && (s.days||[]).length>=2 ? 3 : correct>=3 ? 2 : correct>0?1:0;
-    const alternative=virtual+manual>=5 && (s.manualDays||[]).length>=3 ? 3 :
-      virtual+manual>=3 && (s.manualDays||[]).length>=2 ? 2 : virtual+manual>0?1:0;
+    const own=Math.max(0,correct-(s.assisted||0)),ownVirtual=Math.max(0,virtual-(s.assistedVirtual||0));
+    const days=(s.days||[]).length,otherDays=(s.manualDays||[]).length,other=ownVirtual+manual;
+    const physical=own>=5&&s.streak>=3&&days>=3?3:own>=2?2:correct?1:0;
+    const alternative=other>=5&&otherDays>=3?3:ownVirtual>=2||(other>=3&&otherDays>=2)?2:virtual+manual?1:0;
     const kind=virtual&&manual?"mixed":virtual?"virtual":manual?"manual":"none";
-    return {level:level(progress,id),physical,alternative,kind,correct,virtual,manual};
+    return {level:Math.max(1,physical,alternative),physical,alternative,kind,correct,virtual,manual,own,ownVirtual,days,otherDays};
   }
   function chooseNext(items, progress, excludeId) {
     const candidates = items.filter(item => item.id !== excludeId);

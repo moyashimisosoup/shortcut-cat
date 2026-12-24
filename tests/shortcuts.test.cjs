@@ -131,11 +131,33 @@ test("progress upgrade requires enough correct repetitions", () => {
   p = core.record(p, "copy", "correct", "2026-12-10");
   p = core.record(p, "copy", "correct", "2026-12-10");
   assert.equal(core.level(p, "copy"), 2);
-  p = core.record(p, "copy", "correct", "2026-12-10");
   p = core.record(p, "copy", "correct", "2026-12-11");
+  assert.equal(core.level(p, "copy"), 2);
+  p = core.record(p, "copy", "correct", "2026-12-12");
   assert.equal(core.level(p, "copy"), 3);
   p = core.record(p, "copy", "wrong");
   assert.equal(core.level(p, "copy"), 2);
+});
+test("hinted answers are practice, two unaided answers make a skill learned", () => {
+  let p = core.initialProgress();
+  for (let i = 0; i < 6; i++) p = core.record(p, "copy", "correct", "2026-12-2" + i, { assisted: true });
+  assert.equal(core.level(p, "copy"), 1);
+  assert.deepEqual(p.items.copy.days, []);
+  p = core.record(p, "copy", "correct", "2026-12-26");
+  assert.equal(core.level(p, "copy"), 1);
+  p = core.record(p, "copy", "correct", "2026-12-26");
+  assert.equal(core.level(p, "copy"), 2);
+  let v = core.record(core.initialProgress(), "new-tab", "virtual", "2026-12-26", { assisted: true });
+  v = core.record(v, "new-tab", "virtual", "2026-12-26");
+  assert.equal(core.level(v, "new-tab"), 1);
+  assert.equal(core.level(core.record(v, "new-tab", "virtual", "2026-12-26"), "new-tab"), 2);
+});
+test("older records use the hints still visible in their recent answers", () => {
+  const recent = [true, true, false].map(assisted => ({ kind: "correct", day: "2026-12-15", assisted }));
+  const p = core.safeProgress({ version: 1, items: { copy: { attempts: 3, correct: 3, streak: 3, days: ["2026-12-15"], recent } } });
+  assert.equal(p.items.copy.assisted, 2);
+  assert.equal(core.level(p, "copy"), 1);
+  assert.equal(core.safeProgress(p).items.copy.assisted, 2);
 });
 test("manual confirmations never count as automatic correct", () => {
   let p = core.initialProgress();
@@ -212,7 +234,7 @@ test("review prioritizes weak and overdue before new, excludes future",()=>{
 });
 test("review dates roll over year and hint-assisted answer stays due",()=>{
  let p=core.initialProgress();
- for(const d of ["2026-12-30","2026-12-30","2026-12-30","2026-12-31","2026-12-31"])p=core.record(p,"copy","correct",d);
+ for(const d of ["2026-12-29","2026-12-30","2026-12-30","2026-12-31","2026-12-31"])p=core.record(p,"copy","correct",d);
  assert.equal(core.reviewInfo(p,"copy","2026-12-31").due,"2027-01-07");
  p=core.record(p,"copy","correct","2027-01-01",{assisted:true});
  assert.equal(core.reviewInfo(p,"copy","2027-01-01").state,"due");

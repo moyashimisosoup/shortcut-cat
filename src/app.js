@@ -188,6 +188,15 @@
     if(info.state==="due")return '<span class="review-mark">'+(info.weak?"↻ 苦手候補":"↻ 復習時期")+'</span>';
     return info.weak?'<span class="review-mark">↻ 苦手候補</span>':"";
   }
+  // What the learner still needs, counted the way this skill is normally answered.
+  function nextStep(item) {
+    const e=skillEvidence(state.progress,item.id),real=practiceMode(item,false,state.os)==="physical";
+    const own=real?e.own:e.ownVirtual,days=real?e.days:e.otherDays,lv=real?e.physical:e.alternative;
+    if(lv<2)return "答えを見ずにあと"+Math.max(1,2-own)+"回正解すると習得です。";
+    const done=real?own:own+e.manual;
+    if(lv===2)return done<5?"答えを見ずにあと"+(5-done)+"回、合わせて3日以上に分けて正解すると熟達です。":days<3?"別の日にあと"+(3-days)+"日正解すると熟達です。":"続けて正解すると熟達です。";
+    return "熟達しました。復習の時期に確かめましょう。";
+  }
   function evidenceDetails(item) {
     const e=skillEvidence(state.progress,item.id), info=reviewInfo(state.progress,item.id,localDay());
     const s=state.progress.items[item.id];
@@ -202,9 +211,9 @@
         ["自己確認",e.manual,""]
       ].map(([label,count,note])=>'<div><small>'+label+'</small><b>'+count+'<small> 回</small></b>'+(note?'<small>'+note+'</small>':'')+'</div>').join("")+'</div>'+
       (e.alternative?'<p class="evidence-note">'+alternativeLabel(e.kind)+'の合計：'+levels[e.alternative]+'</p>':'')+
-      '<p class="evidence-note">'+escapeHtml(when)+(info.weak?" · 苦手候補":"")+'</p>'+
+      '<p class="evidence-note">'+nextStep(item)+'</p><p class="evidence-note">'+escapeHtml(when)+(info.weak?" · 苦手候補":"")+'</p>'+
       (assessed.length?'<p class="evidence-note">直近の判定正解 '+assessed.length+'回中、答えを見た回答 '+assisted+'回</p>':'')+
-      '<details><summary>記録の読み方</summary><p>実キー正解はアプリがキーを検知した回数です。答えを見た正解も含み、実際のアプリで操作できたことを保証しません。画面入力と自己確認は実キー正解に加えません。旧記録のヒント利用は不明です。</p></details></section>';
+      '<details><summary>記録の読み方</summary><p>実キー正解はアプリがキーを検知した回数です。答えを見た正解も回数に含みますが、習得と熟達の判定には数えません。実際のアプリで操作できたことを保証しません。画面入力と自己確認は実キー正解に加えません。古い記録では、直近8回より前に答えを見たかどうかが分からないため、見ていないものとして数えます。</p></details></section>';
   }
   function catImage(extraClass = "", pose = "idle") {
     const allowed = ["idle","blink","happy","confused","walk","jump"];
@@ -786,11 +795,16 @@
     } else {
       if(state.queueOrigin==="scenarios"&&state.dailyQueue.length)state.scenarioAnswers.push({id:state.question,kind,assisted:state.hint===true});
       state.done = true;
+      state.hintUsed = state.hint;
       state.hint = true;
       state.feedback = kind === "correct" ? "正解！ 指がちゃんと覚えています。" : kind === "virtual" ? "正解！ 画面入力として記録しました。" :
         "自己確認を記録しました。次は実際の操作でも試してみましょう。";
       state.feedbackType = "success";
+      // A hinted question returns once at the end of the set, so it is answered from memory too.
+      const again = kind !== "manual" && state.hintUsed && state.dailyQueue.length && state.queueOrigin !== "scenarios" && state.dailyQueue.indexOf(state.question) === state.dailyQueue.lastIndexOf(state.question);
+      if (again) { state.dailyQueue.push(state.question); state.feedback += " 答えを見た操作は、最後にもう一度出題します。"; }
       const now = progressFor(BY_ID[state.question]);
+      if (now < 2 && kind !== "manual") state.feedback += " " + nextStep(BY_ID[state.question]);
       if (before < 2 && now >= 2) {
         const next = nextSkills(state.question).filter(item => isOpen(state.progress, item) && progressFor(item) < 2);
         state.feedback += "<br><strong>スキルを習得しました。</strong>" + (next.length ? " 次のおすすめは「" + next.map(item => item.title).join("」「") + "」です。" : "");

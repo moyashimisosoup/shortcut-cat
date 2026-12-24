@@ -149,13 +149,27 @@ test("a field card opens its place on the map and starts a five-question set", (
 });
 test("a wrong answer names the pressed keys, and learning a skill suggests what follows", () => {
   const ui = startApp();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     ui.click({ goPractice: "copy" });
     if (!i) { ui.key("x"); assert.match(ui.main.innerHTML, /押したキーは Ctrl \+ X です/); }
     ui.key("c");
   }
   assert.match(ui.main.innerHTML, /スキルを習得しました/);
   assert.match(ui.main.innerHTML, /「貼り付ける」「切り取る」/);
+});
+test("a hinted question comes back once at the end of the set", () => {
+  const ui = startApp();
+  ui.click({ daily: "start" });
+  ui.click({ hint: "practice" }); ui.key("c");
+  assert.match(ui.main.innerHTML, /今日の練習 1 \/ 6/);
+  assert.match(ui.main.innerHTML, /最後にもう一度出題します/);
+  assert.match(ui.main.innerHTML, /答えを見ずにあと2回正解すると習得です/);
+  ui.key("Enter", { ctrlKey: false });
+  for (let i = 2; i <= 5; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  assert.match(ui.main.innerHTML, /今日の練習 6 \/ 6/);
+  assert.match(ui.main.innerHTML, /コピーする/);
+  ui.click({ hint: "practice" }); ui.key("c");
+  assert.match(ui.main.innerHTML, /今日の練習 6 \/ 6/);
 });
 test("keys without Ctrl are judged too, on each OS's own keyboard", () => {
   const ui = startApp();
