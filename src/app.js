@@ -2,8 +2,10 @@
 (() => {
   const core = window.ShortcutCatCore;
   const skillMap = window.ShortcutCatMap;
-  if (!core || !skillMap) throw new Error("Shortcut Cat curriculum is unavailable");
+  const keyboard = window.ShortcutCatKeyboard;
+  if (!core || !skillMap || !keyboard) throw new Error("Shortcut Cat curriculum is unavailable");
   const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills } = core;
+  const VIEWS = ["home", "tree", "keyboard", "skills", "practice", "scenarios", "library", "game", "guide"];
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -12,6 +14,7 @@
   const SHARE_URL = "https://moyashimisosoup.github.io/shortcut-cat/";
   let installEvent = null;
   const OS_STORAGE = "shortcut-cat-os";
+  const LAYOUT_STORAGE = "shortcut-cat-layout";
   const main = document.getElementById("app-content");
   const osSelect = document.getElementById("os-switch");
   const toast = document.getElementById("toast");
@@ -22,10 +25,11 @@
     offlineStatus:"checking",
     catMotion: "",
     catMotionToken: 0,
-    view: ["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
+    view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home",
     progress: profiles[readOS() || "win"],
     category: "basic",
     selected: "copy", mapView: {},
+    keyLayout: readLayout(), keyId: "C",
     question: "copy",
     practiceCategory: "basic",
     dailyQueue: [], dailyIndex: 0, queueOrigin:"home", scenarioId:"", scenarioAnswers:[],
@@ -54,6 +58,9 @@
 
   function readOS() {
     try { const value = localStorage.getItem(OS_STORAGE); return ["win","mac"].includes(value) ? value : null; } catch { return null; }
+  }
+  function readLayout() {
+    try { const value = localStorage.getItem(LAYOUT_STORAGE); return keyboard.LAYOUTS.includes(value) ? value : "jis"; } catch { return "jis"; }
   }
   function selectOS(os) {
     if (!["win","mac"].includes(os)) return;
@@ -269,7 +276,7 @@
   }
   function skillViewSwitch(active) {
     return '<div class="skill-view-switch" role="group" aria-label="スキルの表示方法">'+
-      [["tree","スキルツリー"],["skills","スキル一覧"]].map(([view,label])=>
+      [["tree","スキルツリー"],["keyboard","キーボード"],["skills","スキル一覧"]].map(([view,label])=>
         '<button class="btn small '+(view===active?"":"secondary")+'" data-view="'+view+'" aria-pressed="'+(view===active)+'">'+label+'</button>').join("")+'</div>';
   }
   function skillLimit() { return state.skillLimit==="all"?Infinity:Number(state.skillLimit); }
@@ -408,6 +415,99 @@
     document.getElementById("map-panel").innerHTML = mapPanel();
     mountedMap.select(id, { focus, reveal });
   }
+  // Keyboard view: the same progress as the map, looked up by key.
+  const skillsOn = token => SHORTCUTS.filter(item => keysFor(item).split("+").includes(token));
+  const board = () => keyboard.layout(state.os, state.keyLayout);
+  const usableKeys = () => board().keys.filter(k => k.token && skillsOn(k.token).length);
+  const currentKey = () => { const keys = usableKeys(); return keys.find(k => k.id === state.keyId) || keys.find(k => k.id === "C") || keys[0]; };
+  function keyInfo(token) {
+    const items = skillsOn(token), levelsOf = items.map(progressFor), learned = levelsOf.filter(x => x >= 2).length;
+    return { items, learned, full: items.length > 0 && learned === items.length,
+      done: Math.round(levelsOf.reduce((sum, x) => sum + Math.min(x, 2), 0) / 2 / (items.length || 1) * 100),
+      due: items.some(item => progressFor(item) && reviewInfo(state.progress, item.id, localDay()).state === "due") };
+  }
+  // Keys pressed together with this one in some shortcut.
+  const partners = token => new Set(skillsOn(token).flatMap(item => keysFor(item).split("+")).filter(x => x !== token));
+  function keyMarkup(k, size, chosen, pairs) {
+    const place = ' style="left:' + k.x / size.width * 100 + "%;top:" + k.y / size.height * 100 + "%;width:" + k.w / size.width * 100 + "%;height:" + k.h / size.height * 100 + '%';
+    const info = k.token ? keyInfo(k.token) : null, small = k.label.length > 2 ? ' class="long"' : "";
+    if (!info?.items.length) return '<span class="kb-key unused" aria-hidden="true"' + place + '"><span class="kb-cap"><b' + small + '>' + escapeHtml(k.label) + '</b></span></span>';
+    return '<button type="button" class="kb-key' + (info.full ? " full" : "") + (k.h < 1 ? " half" : "") + (k.token === chosen.token ? " selected" : "") + (pairs.has(k.token) ? " pair" : "") + '" data-key="' + k.id + '" data-token="' + k.token +
+      '" aria-pressed="' + (k.token === chosen.token) + '" tabindex="' + (k.id === chosen.id ? 0 : -1) + '" aria-label="' + escapeHtml(keyLabel(k.token)) + 'キー、' + info.items.length + '個中' + info.learned + '個を習得' + (info.due ? '、復習時期の操作あり' : '') + '"' + place + ";--done:" + info.done + '%">' +
+      '<span class="kb-cap"><b' + small + '>' + escapeHtml(k.label) + '</b><small>' + info.learned + '/' + info.items.length + '</small>' + (info.due ? '<i>↻</i>' : '') + '</span></button>';
+  }
+  function keySkillRow(item) {
+    return '<li class="kb-skill"><div><button class="text-link" data-skill-detail="' + item.id + '" aria-label="' + escapeHtml(item.title) + 'をツリーで見る">' + escapeHtml(item.title) + '</button><span class="skill-tags">' + status(item) + reviewBadge(item) + '</span></div>' +
+      '<div class="skill-list-keys">' + keycaps(keysFor(item)) + '</div><button class="btn secondary small" data-go-practice="' + item.id + '" aria-label="' + escapeHtml(item.title) + 'を練習">練習</button></li>';
+  }
+  function keyPanel() {
+    const { token } = currentKey(), info = keyInfo(token), shown = 6;
+    const items = info.items.slice().sort((a, b) => Number(progressFor(a) >= 2) - Number(progressFor(b) >= 2) || Number(isOpen(state.progress, b)) - Number(isOpen(state.progress, a)));
+    return '<div class="kb-panel-head">' + keycaps(token) + '<div><h2>このキーを使う操作</h2><p>' + info.items.length + '個中' + info.learned + '個を習得しています。</p></div>' +
+      '<button class="btn" data-key-practice="' + token + '">このキーを練習（' + Math.min(5, items.length) + '問）→</button></div>' +
+      '<ul class="kb-skills">' + items.slice(0, shown).map(keySkillRow).join("") + '</ul>' +
+      (items.length > shown ? '<details><summary>残りの' + (items.length - shown) + '個を見る</summary><ul class="kb-skills">' + items.slice(shown).map(keySkillRow).join("") + '</ul></details>' : "");
+  }
+  function renderKeyboard() {
+    const size = board(), chosen = currentKey(), pairs = partners(chosen.token);
+    const tokens = [...new Set(usableKeys().map(k => k.token))], full = tokens.filter(t => keyInfo(t).full).length;
+    state.keyId = chosen.id;
+    return '<div class="map-head"><div><div class="overline">KEYBOARD</div><h1>キーボードの地図</h1><p>操作を覚えるほど、キーが黒く満ちていきます。文字か数字のキーを押して選ぶこともできます。</p></div>' + skillViewSwitch("keyboard") + '</div>' +
+      '<div class="kb-tools"><span>使う操作をすべて習得したキー <b>' + full + ' / ' + tokens.length + '</b></span><div class="skill-view-switch" role="group" aria-label="キーボードの配列">' +
+      [["jis", "日本語（JIS）"], ["us", "英語（US）"]].map(([id, label]) => '<button class="btn small ' + (id === state.keyLayout ? "" : "secondary") + '" data-key-layout="' + id + '" aria-pressed="' + (id === state.keyLayout) + '">' + label + '</button>').join("") + '</div></div>' +
+      '<div class="kb-scroll" id="kb-scroll"><div class="kb-board ' + state.os + '" role="group" aria-label="キーボード。矢印キーで隣のキーへ移れます" style="--units:' + size.width + ";--rows:" + size.height + '">' +
+      '<div class="kb-cat" id="kb-cat" aria-hidden="true" style="left:' + (chosen.x + chosen.w / 2) / size.width * 100 + '%">' + catImage("", "idle") + '</div>' +
+      '<div class="kb-keys">' + size.keys.map(k => keyMarkup(k, size, chosen, pairs)).join("") + '</div></div></div>' +
+      '<div class="map-legend kb-legend"><span><i class="k open"></i>これから</span><span><i class="k lv1"></i>練習中</span><span><i class="k lv2"></i>すべて習得</span><span><i class="k pair"></i>一緒に押すキー</span><span>↻ 復習時期</span></div>' +
+      '<section class="panel" id="key-panel" aria-label="選択中のキー" aria-live="polite">' + keyPanel() + '</section>' +
+      '<p class="notice">実物のキーボードとは、キーの大きさや位置が違うことがあります。</p>';
+  }
+  function revealKey() {
+    const port = document.getElementById("kb-scroll"), key = port?.querySelector('[data-key="' + state.keyId + '"]');
+    if (key) port.scrollLeft = key.offsetLeft + key.offsetWidth / 2 - port.clientWidth / 2;
+  }
+  function selectLayout(kind) {
+    state.keyLayout = kind;
+    try { localStorage.setItem(LAYOUT_STORAGE, kind); } catch {}
+    render(); document.querySelector('[data-key-layout="' + kind + '"]')?.focus({ preventScroll: true });
+  }
+  // Changes only what the selection touches, so the board keeps its position and the cat can walk along it.
+  function selectKey(id, focus = false) {
+    const k = usableKeys().find(x => x.id === id);
+    if (!k) return;
+    state.keyId = id;
+    const port = document.getElementById("kb-scroll");
+    if (!port) { render(); return; }
+    const pairs = partners(k.token);
+    for (const btn of port.querySelectorAll("[data-key]")) {
+      const chosen = btn.dataset.token === k.token;
+      btn.classList.toggle("selected", chosen); btn.classList.toggle("pair", pairs.has(btn.dataset.token));
+      btn.setAttribute("aria-pressed", chosen); btn.tabIndex = btn.dataset.key === id ? 0 : -1;
+      if (btn.dataset.key === id) {
+        if (focus) btn.focus({ preventScroll: true });
+        const left = btn.offsetLeft - port.scrollLeft;
+        if (left < 0 || left + btn.offsetWidth > port.clientWidth) revealKey();
+      }
+    }
+    document.getElementById("key-panel").innerHTML = keyPanel();
+    const cat = document.getElementById("kb-cat"), sprite = cat.firstElementChild;
+    cat.style.left = (k.x + k.w / 2) / board().width * 100 + "%";
+    if (window.matchMedia?.("(prefers-reduced-motion:reduce)").matches) return;
+    sprite.classList.replace("c08-idle", "c08-walk");
+    clearTimeout(selectKey.walk); selectKey.walk = setTimeout(() => sprite.classList.replace("c08-walk", "c08-idle"), 620);
+  }
+  function keyboardKeydown(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
+    const token = keyboard.pressedToken(event), at = event.target?.dataset?.key;
+    if (token) {
+      if (skillsOn(token).length) selectKey(token, Boolean(at));
+      else flash(token + "キーを使う操作は、まだありません。");
+    } else if (at && String(event.key).startsWith("Arrow")) {
+      event.preventDefault();
+      const next = keyboard.neighbour(usableKeys(), at, event.key);
+      if (next) selectKey(next, true);
+    }
+  }
   function activeTraining() { return state.osChosen && ["practice", "game"].includes(state.view); }
   function lockAvailable() {
     return typeof navigator !== "undefined" && navigator.keyboard &&
@@ -505,7 +605,7 @@
     const auto = state.captureEnabled && practiceMode(item, state.keyboardLocked, state.os) === "physical";
     const hint = state.hint || state.done;
     return '<h1 class="sr-only">キー練習</h1><section class="training-panel"><div class="training-meta"><span>' + CATEGORIES.find(c => c.id === item.category)?.label +
-      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">'+(state.queueOrigin==="scenarios"?"模擬作業":state.queueOrigin==="skills"?"集中練習":state.queueOrigin==="tree"?"分野の練習":"今日の練習")+' '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div>'+scenarioPanel()+'<div class="training-center">' +
+      '</span>' + status(item) + (state.dailyQueue.length?'<span class="daily-position">'+(state.queueOrigin==="scenarios"?"模擬作業":state.queueOrigin==="skills"?"集中練習":state.queueOrigin==="tree"?"分野の練習":state.queueOrigin==="keyboard"?"キー別の練習":"今日の練習")+' '+(state.dailyIndex+1)+' / '+state.dailyQueue.length+'</span>':'') + '</div>'+scenarioPanel()+'<div class="training-center">' +
       catImage("practice-cat" + (state.catMotion ? " motion-" + state.catMotion : ""), state.catMotion || "idle") +
       '<div class="overline">HOW DO YOU DO THIS?</div><h2>' + item.title + '</h2><p>' + item.description + '</p>' +
       (hint ? keycaps(keysFor(item)) : '<div class="key-group"><kbd class="keycap">?</kbd><span class="key-plus">+</span><kbd class="keycap">?</kbd></div>') +
@@ -684,7 +784,7 @@
   }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
-      const active=btn.dataset.view===state.view || (btn.dataset.view==="tree"&&state.view==="skills");
+      const active=btn.dataset.view===state.view || (btn.dataset.view==="tree"&&["skills","keyboard"].includes(state.view));
       btn.classList.toggle("active",active);
       if(active) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
@@ -693,6 +793,7 @@
     main.innerHTML = ({
       home: renderHome,
       tree: renderTree,
+      keyboard: renderKeyboard,
       skills: renderSkillList,
       practice: renderPractice,
       scenarios: renderScenarios,
@@ -703,11 +804,12 @@
     mountedMap = null;
     if (progressReadError) main.innerHTML += '<p class="notice" role="alert">既存の学習記録を読み込めませんでした。上書きを防止しています。</p>';
     if (state.view === "tree") mountTree();
+    if (state.view === "keyboard") revealKey();
     if (state.view === "practice" && state.done) document.querySelector("[data-next]")?.focus({preventScroll:true});
     else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked, state.os) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
-    if (!["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(view)) return;
+    if (!VIEWS.includes(view)) return;
     if (view !== state.view) {
       if (view !== "practice") {state.dailyQueue = []; state.dailyIndex = 0;}
       safeUnlock(); state.captureEnabled = true;
@@ -738,13 +840,12 @@
     state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin="skills";state.scenarioId="";state.scenarioAnswers=[];
     startPractice(queue[0],false,true);
   }
-  // One field, five at a time: due reviews first, then skills whose groundwork is done.
-  function startField(category) {
-    const items=SHORTCUTS.filter(item=>item.category===category);
+  // One field or one key, five at a time: due reviews first, then skills whose groundwork is done.
+  function startSet(items, origin) {
     const rank=item=>progressFor(item)*2+(isOpen(state.progress,item)?0:1);
     const queue=focusedQueue([...reviewPlan(items.filter(progressFor),state.progress,localDay()).map(x=>x.item),...items.slice().sort((a,b)=>rank(a)-rank(b))],5);
     if(!queue.length)return;
-    state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin="tree";state.scenarioId="";state.scenarioAnswers=[];
+    state.dailyQueue=queue;state.dailyIndex=0;state.queueOrigin=origin;state.scenarioId="";state.scenarioAnswers=[];
     startPractice(queue[0],false,true);
   }
   function startPractice(id, motion = false, keepDaily = false) {
@@ -775,7 +876,7 @@
           saved=saveProfiles(next);if(saved){profiles=next;state.progress=candidate;}
         }
         setView(origin);
-        flash(origin==="scenarios"?(saved?"模擬作業を完了しました。":"模擬作業を完了しましたが、記録は保存できませんでした。"):origin==="skills"?"集中練習を完了しました。":origin==="tree"?"分野の練習を1セット完了しました。":"今日の練習を1セット完了しました。");return;
+        flash(origin==="scenarios"?(saved?"模擬作業を完了しました。":"模擬作業を完了しましたが、記録は保存できませんでした。"):origin==="skills"?"集中練習を完了しました。":origin==="tree"?"分野の練習を1セット完了しました。":origin==="keyboard"?"キー別の練習を1セット完了しました。":"今日の練習を1セット完了しました。");return;
       }
       startPractice(state.dailyQueue[state.dailyIndex],true,true);
       return;
@@ -856,7 +957,10 @@
       if (state.view === "tree") selectNode("hub:" + btn.dataset.category, false, true);
       else { state.selected = "hub:" + btn.dataset.category; state.category = btn.dataset.category; state.mapView = { zoom: state.mapView.zoom }; setView("tree"); }
     } else if (btn.dataset.node) selectNode(btn.dataset.node, false, btn.dataset.reveal !== undefined);
-    else if (btn.dataset.fieldPractice) startField(btn.dataset.fieldPractice);
+    else if (btn.dataset.fieldPractice) startSet(SHORTCUTS.filter(item => item.category === btn.dataset.fieldPractice), "tree");
+    else if (btn.dataset.keyPractice) startSet(skillsOn(btn.dataset.keyPractice), "keyboard");
+    else if (btn.dataset.key) selectKey(btn.dataset.key);
+    else if (keyboard.LAYOUTS.includes(btn.dataset.keyLayout)) selectLayout(btn.dataset.keyLayout);
     else if (btn.dataset.mapTool) return;
      else if (btn.dataset.favorite) changeFavorite(btn.dataset.favorite);
     else if (btn.dataset.focused==="start"&&state.view==="skills") startFocused();
@@ -917,7 +1021,7 @@
   });
   window.addEventListener("hashchange", () => {
     const view = location.hash.slice(1);
-    if (["home", "tree", "skills", "practice", "scenarios", "library", "game", "guide"].includes(view)) setView(view);
+    if (VIEWS.includes(view)) setView(view);
   });
   osSelect.addEventListener("change", () => selectOS(osSelect.value));
   function stopOnLoss() {
@@ -930,6 +1034,7 @@
   window.addEventListener("blur", stopOnLoss);
   window.addEventListener("pagehide", () => safeUnlock(false));
   document.addEventListener("keydown", event => {
+    if (state.view === "keyboard" && state.osChosen) { keyboardKeydown(event); return; }
     if (!activeTraining()) return;
     if (event.key === "Escape" && (state.keyboardLocked || state.keyboardPending)) {
       event.preventDefault(); safeUnlock(); state.captureEnabled = false; render(); return;

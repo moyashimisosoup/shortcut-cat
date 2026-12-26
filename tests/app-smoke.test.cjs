@@ -6,6 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
 const skillMap = require("../src/skill-map.js");
+const keyboard = require("../src/keyboard-map.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
 function startApp(chosen = true, hash = "#home", seed = []) {
@@ -28,6 +29,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
     window: {
       ShortcutCatCore: core,
       ShortcutCatMap: skillMap,
+      ShortcutCatKeyboard: keyboard,
       confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
@@ -83,6 +85,29 @@ test("skill tree and dictionary render from navigation", () => {
   ui.navigate("library");
   assert.match(ui.main.innerHTML, /ショートカット辞典/);
   assert.match(ui.main.innerHTML, new RegExp(core.SHORTCUTS.length + " 件表示"));
+});
+test("keyboard view shows a key's skills, follows real presses and practices one key", () => {
+  const ui = startApp(true, "#keyboard");
+  assert.match(ui.main.innerHTML, /キーボードの地図/);
+  assert.match(ui.main.innerHTML, /aria-label="Cキー、1個中0個を習得"/);
+  ui.key("t", { ctrlKey: false, key: "Process" });
+  assert.match(ui.main.innerHTML, /新しいタブ/);
+  assert.match(ui.main.innerHTML, /閉じたタブを復元/);
+  assert.match(ui.main.innerHTML, /kb-key pair" data-key="Ctrl"/);
+  ui.click({ keyPractice: "T" });
+  assert.match(ui.main.innerHTML, /キー別の練習 1 \/ 2/);
+  for (let i = 0; i < 2; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  assert.match(ui.main.innerHTML, /キーボードの地図/);
+});
+test("a learned key turns full, and the key layout is remembered", () => {
+  const ui = startApp(true, "#keyboard");
+  for (let i = 0; i < 2; i++) { ui.click({ goPractice: "copy" }); ui.key("c"); }
+  ui.navigate("keyboard");
+  assert.match(ui.main.innerHTML, /kb-key full selected" data-key="C"/);
+  ui.click({ keyLayout: "us" });
+  assert.equal(ui.storage.get("shortcut-cat-layout"), "us");
+  assert.match(ui.main.innerHTML, /= \+/);
+  assert.match(startApp(true, "#keyboard", [["shortcut-cat-layout", "us"]]).main.innerHTML, /= \+/);
 });
 test("practice records a correct keyboard input and next button", () => {
   const ui = startApp();
