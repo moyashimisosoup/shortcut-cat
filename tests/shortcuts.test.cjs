@@ -334,3 +334,12 @@ test("editing challenge records are cleaned, kept apart and keep the best unaide
   const q=core.safeProgress({version:1,items:{},editRuns:{"bad id":{runs:1},a:{runs:-1},b:{runs:2.9,physical:9,best:"x",lastDay:"zz"}}});
   assert.deepEqual(q.editRuns,{b:{runs:2,physical:2,best:0,lastDay:""}});
 });
+
+test("an arrow counts even when the browser reports a control character as its key", () => {
+  const event = { key: "\u001d", code: "ArrowRight", altKey: true };
+  const right = core.SHORTCUTS.find(x => core.comboFor(x, "mac") === "Option+ArrowRight");
+  const left = core.SHORTCUTS.find(x => core.comboFor(x, "mac") === "Option+ArrowLeft");
+  assert.ok(core.matchesShortcut(event, right, "mac"));
+  assert.ok(!core.matchesShortcut(event, left, "mac"));
+  assert.doesNotMatch(core.describeKeys(event, "mac"), /\u001d/);
+});

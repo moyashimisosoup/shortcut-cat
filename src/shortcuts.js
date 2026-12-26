@@ -115,6 +115,7 @@
     const key = String(event.key || ""), code = String(event.code || "");
     if (key === " " || code === "Space") return "Space";
     if (key === "Escape") return "Esc";
+    if (/^Arrow(Up|Down|Left|Right)$/.test(code)) return code; // some browsers send a control character as the key
     if (os === "mac" && key === "Enter") return "Return";
     if (os === "mac" && key === "Backspace") return "Delete";
     // Shift and Option change event.key, so read letters and digits from the key position.
