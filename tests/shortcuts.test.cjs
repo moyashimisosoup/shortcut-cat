@@ -324,3 +324,13 @@ test("scenario completion is separate from skill counts, validates exact steps a
  assert.deepEqual(core.scenarioCompletion(p,"duplicate-note",answers.slice(1),"2026-12-15"),p);
  p=core.record(p,"copy","correct","2026-12-15");assert.equal(p.scenarioRuns["duplicate-note"].runs,2);
 });
+
+test("editing challenge records are cleaned, kept apart and keep the best unaided result",()=>{
+  let p=core.recordEdit(core.initialProgress(),"pick-word",{moves:4,keysOnly:true,hinted:false},"2026-12-26");
+  p=core.recordEdit(p,"pick-word",{moves:2,keysOnly:true,hinted:true},"2026-12-26");
+  assert.deepEqual(p.editRuns["pick-word"],{runs:2,physical:1,best:4,lastDay:"2026-12-26"});
+  p=core.record(p,"copy","correct","2026-12-26");assert.equal(p.editRuns["pick-word"].runs,2);
+  assert.equal(core.recordEdit(p,"pick-word",{moves:0},"2026-12-26").editRuns["pick-word"].runs,2);
+  const q=core.safeProgress({version:1,items:{},editRuns:{"bad id":{runs:1},a:{runs:-1},b:{runs:2.9,physical:9,best:"x",lastDay:"zz"}}});
+  assert.deepEqual(q.editRuns,{b:{runs:2,physical:2,best:0,lastDay:""}});
+});

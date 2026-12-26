@@ -3,7 +3,7 @@
 - APP-ID: APP-032（全体台帳への正式登録を基準とする）
 - 正本: この公開GitHubリポジトリ。App Factory申請: https://github.com/moyashimisosoup/app-factory/issues/21
 - 主目的: Windows/macOSのショートカットキーを学習・定着させる。ゲームは復習を支える補助機能。
-- 現段階: v0.12 公開済み。v0.13（地図型スキルツリー・73操作）は PR #17、v0.14（キーボード習熟度マップ）と v0.15（Excel・Word）はその上の作業ブランチで検証中。Windows/Mac/iPhone実機検収待ち。
+- 現段階: v0.15 まで公開済み（2026-12-26。v0.13〜v0.15 は実機のキー確認より先に、オーナーの判断で公開）。v0.16（編集チャレンジ）は作業ブランチで検証中。Windows/Mac/iPhone実機検収待ち。
 
 ## 設計原則
 1. スキルツリー、操作解説、実キー入力判定、反復復習を優先。ゲーム要素はいつでも無効化可能。
@@ -19,6 +19,7 @@
 - `requires` は同じ分野の中の案内。鍵として使わない。分野をまたぐ関係は `LINKS` に書く。
 - `capture` は、そのキーを最初に受け取るのが page / browser / os のどれか。迷ったら browser にして画面入力へ逃がす。
 - 新しいキー名を `curriculum.js` で使ったら、`src/keyboard-map.js` の全配列にも置く（テストが照合する）。
+- 編集チャレンジの課題は `src/editor.js` だけに書く。課題のIDは変えない。`steps` は最短の手順にする（`tests/editor.test.cjs` が総当たりで照合する）。
 - スクリプトを増やしたら index.html・sw.js・pages.yml の3か所に加える（テストが照合する）。
 
 ## 進行・検証

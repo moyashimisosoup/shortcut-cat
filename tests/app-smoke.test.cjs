@@ -7,6 +7,7 @@ const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
 const skillMap = require("../src/skill-map.js");
 const keyboard = require("../src/keyboard-map.js");
+const editor = require("../src/editor.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
 function startApp(chosen = true, hash = "#home", seed = []) {
@@ -30,6 +31,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
       ShortcutCatCore: core,
       ShortcutCatMap: skillMap,
       ShortcutCatKeyboard: keyboard,
+      ShortcutCatEditor: editor,
       confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
@@ -439,4 +441,42 @@ test("leaving a scenario before completion retains answers but never counts comp
  const ui=startApp(true,"#scenarios");ui.click({scenario:"move-note"});ui.click({mark:"practice"});
  ui.click({view:"scenarios"});const p=JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
  assert.equal(p.items["select-all"].manual,1);assert.equal(p.scenarioRuns,undefined);
+});
+
+const plain={ctrlKey:false,code:""};
+const saved=ui=>JSON.parse(ui.storage.get("shortcut-cat-v2"));
+test("an editing challenge accepts free keys, counts moves and records apart from skills",()=>{
+  const ui=startApp(true,"#edit");
+  assert.equal((ui.main.innerHTML.match(/class="edit-card/g)||[]).length,editor.CHALLENGES.length);
+  ui.click({edit:"pick-word"});
+  assert.match(ui.main.innerHTML,/カーソル：1行目の先頭/);
+  assert.equal(ui.key("s"),true);assert.match(ui.main.innerHTML,/ここでは使いません/);
+  assert.equal(ui.key("ArrowLeft",plain),true);assert.match(ui.main.innerHTML,/何も変わりませんでした/);assert.match(ui.main.innerHTML,/<b>0手/);
+  ui.key("ArrowRight",{code:""});ui.key("ArrowRight",{code:"",shiftKey:true});
+  assert.match(ui.main.innerHTML,/できました/);assert.match(ui.main.innerHTML,/2手で仕上げました。目安どおり/);
+  const p=saved(ui);
+  assert.deepEqual({...p.win.editRuns["pick-word"],lastDay:""},{runs:1,physical:1,best:2,lastDay:""});
+  assert.deepEqual(p.win.items,{});assert.equal(p.mac.editRuns,undefined);
+  ui.key("Enter",plain);assert.match(ui.main.innerHTML,/重なった単語を消す/);
+});
+test("looking at the sample or using on-screen buttons is not a keyboard-only result",()=>{
+  const ui=startApp(true,"#edit");
+  ui.click({edit:"clear-line"});ui.click({editHint:"true"});assert.match(ui.main.innerHTML,/手順の例/);
+  ui.key("End",{...plain,shiftKey:true});ui.key("Backspace",plain);
+  let r=saved(ui).win.editRuns["clear-line"];assert.equal(r.physical,0);assert.equal(r.best,0);
+  ui.click({editRestart:"true"});assert.doesNotMatch(ui.main.innerHTML,/手順の例<\/h2>/);
+  ui.click({editOp:"select-line-end"});ui.click({editOp:"backspace"});
+  r=saved(ui).win.editRuns["clear-line"];assert.equal(r.runs,2);assert.equal(r.physical,0);assert.equal(r.best,2);
+});
+test("changing the system restarts the challenge, and leaving it frees the keys",()=>{
+  const ui=startApp(true,"#edit");
+  ui.click({edit:"paste-end"});ui.key("End",plain);assert.match(ui.main.innerHTML,/<b>1手/);
+  ui.osSelect.value="mac";ui.handlers["os:change"]();assert.match(ui.main.innerHTML,/<b>0手/);
+  ui.key("ArrowRight",{...plain,metaKey:true});ui.key("v",{ctrlKey:false,metaKey:true});
+  assert.equal(saved(ui).mac.editRuns["paste-end"].best,2);
+  ui.navigate("home");assert.equal(ui.key("End",plain),false);
+});
+test("a skill on the map links to the challenges that use it",()=>{
+  const ui=startApp(true,"#tree");ui.click({node:"copy"});
+  assert.match(ui.main.innerHTML,/data-edit="copy-line"/);
 });

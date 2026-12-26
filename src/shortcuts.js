@@ -82,6 +82,15 @@
     runs[id]={runs:Math.min(100000,old.runs+1),physical:Math.min(100000,old.physical+(physical?1:0)),lastDay:day};
     out.scenarioRuns=runs;return out;
   }
+  // One finished editing challenge. best = fewest moves without looking at the sample answer (0: none yet).
+  function recordEdit(progress,id,{moves,keysOnly,hinted}={},day){
+    const out=safeProgress(progress);
+    if(!validId(id)||!Number.isInteger(moves)||moves<1||!calendarDay(day))return out;
+    const runs=out.editRuns||{},old=runs[id]||{runs:0,physical:0,best:0};
+    const best=hinted?old.best:old.best?Math.min(old.best,moves):moves;
+    runs[id]={runs:Math.min(100000,old.runs+1),physical:Math.min(100000,old.physical+(keysOnly&&!hinted?1:0)),best,lastDay:day};
+    out.editRuns=runs;return out;
+  }
   const MODIFIERS = { ctrl: "ctrlKey", "⌘": "metaKey", shift: "shiftKey", alt: "altKey", option: "altKey" };
   const KEY_LABELS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Plus: "+", PageUp: "PgUp", PageDown: "PgDn" };
   const keyLabel = key => KEY_LABELS[key] || key;
@@ -184,7 +193,13 @@
       if(!runs)continue;
       scenarioRuns[id]={runs,physical:Math.floor(Math.max(0,Math.min(runs,Number(v.physical)||0))),lastDay:calendarDay(v.lastDay)};
     }
-    return { version: 1, items, ...(favorites.length?{favorites}:{}), ...(Object.keys(scenarioRuns).length?{scenarioRuns}:{}) };
+    const editRuns={};
+    for(const [id,v] of Object.entries(value.editRuns||{})){
+      if(!validId(id)||!v||typeof v!=="object")continue;
+      const count=(n,max)=>Math.floor(Math.max(0,Math.min(max,Number(n)||0))),runs=count(v.runs,100000);
+      if(runs)editRuns[id]={runs,physical:count(v.physical,runs),best:count(v.best,100000),lastDay:calendarDay(v.lastDay)};
+    }
+    return { version: 1, items, ...(favorites.length?{favorites}:{}), ...(Object.keys(scenarioRuns).length?{scenarioRuns}:{}), ...(Object.keys(editRuns).length?{editRuns}:{}) };
   }
   function record(progress, id, kind, date, options = {}) {
     if (!Object.hasOwn(BY_ID,id) || !["correct","wrong","manual","virtual"].includes(kind)) return safeProgress(progress);
@@ -296,5 +311,5 @@
     else if(order==="due")items.sort((a,b)=>dueKey(a).localeCompare(dueKey(b)));
     return items;
   }
-  return { LINKS, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
+  return { LINKS, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, recordEdit, toggleFavorite, focusedQueue, SKILL_SORTS, skillList, SKILL_FILTERS, skillEvidence, reviewInfo, reviewPlan, CATEGORIES, SHORTCUTS, BY_ID, parseCombo, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext };
 });

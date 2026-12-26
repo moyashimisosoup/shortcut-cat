@@ -26,9 +26,10 @@ const server=http.createServer((req,res)=>{
   // The happy pose lasts 850 ms, so start watching before the key press.
   await Promise.all([page.locator(".c08-happy").waitFor(),page.keyboard.press("Control+c")]);
   await page.locator(".feedback.success").waitFor();
+  // The cat element is replaced when the pose ends. Measure the settled one, never a detached one.
+  await page.locator(".practice-cat.c08-idle").waitFor();
   const cat=await page.locator(".practice-cat").evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight,background:getComputedStyle(el).backgroundImage}));
   assert.equal(cat.w,cat.h);assert.match(cat.background,/cat-c08-atlas.png/);
-  await page.locator(".practice-cat.c08-idle").waitFor();
   await page.keyboard.press("Enter");
   await page.locator('[data-hint="practice"]').waitFor();
   assert.equal(await page.locator('[data-next="practice"]').count(),0);
@@ -134,6 +135,18 @@ const server=http.createServer((req,res)=>{
   await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
   await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
+  await page.goto(url+"#edit");await page.locator('[data-edit="move-first"]').click();
+  for(const k of ["Meta+Shift+ArrowRight","Meta+x","Meta+ArrowDown","Meta+v"])await page.keyboard.press(k);
+  await page.locator("#edit-status.success").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.editRuns["move-first"].best),4);
+  await page.keyboard.press("Enter");await page.locator("h1",{hasText:"題名をいちばん上へ移す"}).waitFor();
+  await mobile.goto(url+"#edit");await mobile.locator('[data-edit="clear-line"]').click();
+  if(!await mobile.locator(".edit-palette[open]").count())await mobile.locator(".edit-palette summary").click();
+  await mobile.locator('[data-edit-op="select-line-end"]').click();await mobile.locator('[data-edit-op="backspace"]').click();
+  await mobile.locator("#edit-status.success").waitFor();
+  const play=await mobile.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+  assert.ok(play[0]<=play[1]+1,play.join("/"));
+  assert.equal(errors.length,0,errors.join("\n"));
   const offlineContext=await browser.newContext();
   const offlinePage=await offlineContext.newPage();
   await offlinePage.goto(url+"#guide");

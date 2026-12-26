@@ -3,9 +3,10 @@
   const core = window.ShortcutCatCore;
   const skillMap = window.ShortcutCatMap;
   const keyboard = window.ShortcutCatKeyboard;
-  if (!core || !skillMap || !keyboard) throw new Error("Shortcut Cat curriculum is unavailable");
-  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills } = core;
-  const VIEWS = ["home", "tree", "keyboard", "skills", "practice", "scenarios", "library", "game", "guide"];
+  const editor = window.ShortcutCatEditor;
+  if (!core || !skillMap || !keyboard || !editor) throw new Error("Shortcut Cat curriculum is unavailable");
+  const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, recordEdit, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills } = core;
+  const VIEWS = ["home", "tree", "keyboard", "skills", "practice", "scenarios", "edit", "library", "game", "guide"];
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -32,7 +33,7 @@
     keyLayout: readLayout(), keyId: "C",
     question: "copy",
     practiceCategory: "basic",
-    dailyQueue: [], dailyIndex: 0, queueOrigin:"home", scenarioId:"", scenarioAnswers:[],
+    dailyQueue: [], dailyIndex: 0, queueOrigin:"home", scenarioId:"", scenarioAnswers:[], edit: null,
     search: "",
     skillQuery: "", skillCategory: "all", skillFilter: "all", skillSort:"curriculum", skillLimit:5,
     hint: false,
@@ -71,6 +72,7 @@
     if (changed) {
       state.progress = profiles[os];
       state.dailyQueue = []; state.dailyIndex = 0;
+      if (state.edit) state.edit = newEdit(state.edit.id);
       state.done = false; state.hint = false; state.feedback = ""; state.feedbackType = ""; state.catMotion = ""; state.catMotionToken++;
       state.gameStep = 0; state.gameHint = false; state.gameFeedback = ""; state.gameJump = false; state.gameMotionToken++;
       state.gameQuestion = chooseNext(gamePool(), state.progress)?.id || "copy";
@@ -260,7 +262,7 @@
       '<div class="metric"><b>' + s.started + '</b><small>学習を始めた操作</small></div>' +
       '<div class="metric"><b>' + pct + '%</b><small>習得率</small><div class="progress-track" aria-label="習得率 ' + pct + '%"><span style="width:' + pct + '%"></span></div></div></section>' +
       legacySummary() + reviewPanel() +
-      '<section class="panel" style="margin-top:18px"><h2>ショートカットをつなげて使う</h2><p>文章の複製や移動、タブの復元など、複数のキー操作を模擬作業で練習します。</p><button class="btn secondary" data-view="scenarios">模擬作業を見る →</button></section>'+
+      '<section class="panel" style="margin-top:18px"><h2>ショートカットをつなげて使う</h2><p>文章の複製や移動、タブの復元など、複数のキー操作を模擬作業で練習します。</p><div class="map-actions"><button class="btn secondary" data-view="scenarios">模擬作業を見る →</button><button class="btn secondary" data-view="edit">編集チャレンジを見る →</button></div></section>'+
       '<div class="section-heading"><h2>スキルを選ぶ</h2><div class="skill-home-links"><button class="text-link" data-view="tree">ツリーを見る →</button><button class="text-link" data-view="skills">全スキル一覧 →</button></div></div>' +
       '<section class="grid" aria-label="カテゴリー">' + CATEGORIES.map(cat => {
         const group = SHORTCUTS.filter(x => x.category === cat.id);
@@ -384,7 +386,7 @@
       '<div class="detail-keys">' + keycaps(keysFor(item)) + '</div>' +
       '<div class="map-actions"><button class="btn" data-go-practice="' + item.id + '">この操作を練習 →</button>' + favoriteButton(item) + '</div>' +
       '<p class="evidence-note">' + (mode === "physical" ? "実際にキーを押して練習できます。" : "OSやブラウザが先に受け取るキーなので、画面上のキーボードで練習します。") + '</p>' +
-      skillLinks("この前に覚えると楽です", item.requires.map(id => BY_ID[id])) + skillLinks("この先につながるスキル", nextSkills(item.id)) + skillLinks("考え方が似ているスキル", relatedSkills(item.id)) +
+      skillLinks("この前に覚えると楽です", item.requires.map(id => BY_ID[id])) + skillLinks("この先につながるスキル", nextSkills(item.id)) + skillLinks("考え方が似ているスキル", relatedSkills(item.id)) + editLinks(item.id) +
       evidenceDetails(item);
   }
   function renderTree() {
@@ -585,13 +587,120 @@
     recordPractice(ok ? "virtual" : "wrong");
   }
   function renderScenarios(){
-    return heading("模擬作業","複数のショートカットをつなげて、よくある作業を練習します。実際のクリップボードやファイル、ブラウザのタブは変更しません。","WORK PRACTICE")+
+    return heading("模擬作業","複数のショートカットをつなげて、よくある作業を練習します。実際のクリップボードやファイル、ブラウザのタブは変更しません。","WORK PRACTICE")+workSwitch("scenarios")+
       '<div class="scenario-grid">'+SCENARIOS.map(s=>{
         const result=state.progress.scenarioRuns?.[s.id];
         return '<section class="panel scenario-card"><div class="overline">'+s.steps.length+' STEPS</div><h2>'+escapeHtml(s.title)+'</h2><p>'+escapeHtml(s.goal)+'</p>'+
           '<p class="scenario-record">'+(result?'完了 '+result.runs+'回 · 全手順を実キー・ヒントなし '+result.physical+'回':'未実施')+'</p>'+
           '<button class="btn" data-scenario="'+s.id+'">練習する →</button></section>';
       }).join("")+'</div><p class="notice">教材内の状態は、回答した手順に合わせて変化します。画面入力や自己確認でも完了できます。全手順を実キー・ヒントなしの回数は、初回正解や実アプリでの操作成功を意味しません。各操作の学習記録とは別に完了回数を保存します。</p>';
+  }
+  function workSwitch(active) {
+    return '<div class="skill-view-switch" role="group" aria-label="練習の種類">' + [["scenarios", "手順の練習"], ["edit", "編集チャレンジ"]].map(([view, label]) =>
+      '<button class="btn small ' + (view === active ? "" : "secondary") + '" data-view="' + view + '" aria-pressed="' + (view === active) + '">' + label + '</button>').join("") + '</div>';
+  }
+  // Editing challenges: a pretend editor where any key may be used. src/editor.js owns the rules.
+  const newEdit = id => ({ id, text: editor.create(editor.BY_ID[id]), moves: 0, keysOnly: true, hinted: false, done: false, palette: false, note: "" });
+  const editItem = id => BY_ID[id] || editor.EXTRAS.find(x => x.id === id);
+  const editRun = id => state.progress.editRuns?.[id];
+  const editGoal = c => editor.stepsFor(c, state.os).length;
+  function editRecord(id) {
+    const run = editRun(id);
+    return run ? "完了 " + run.runs + "回" + (run.best ? " · 最少 " + run.best + "手" : "") : "未実施";
+  }
+  function editLinks(id) {
+    const items = editor.usesSkill(id);
+    return items.length ? '<div class="map-links"><small>この操作を使う編集チャレンジ</small>' + items.map(c =>
+      '<button class="text-link" data-edit="' + c.id + '">' + c.title + '</button>').join("") + '</div>' : "";
+  }
+  // Lines of pretend text. Spaces show as faint dots, because they matter to word keys.
+  function editText(s, live) {
+    const [from, to] = editor.range(s), caret = '<i class="edit-caret"></i>';
+    let at = 0;
+    return s.text.split("\n").map(line => {
+      let html = "";
+      for (let i = 0; i <= line.length; i++, at++) {
+        const on = live && at >= from && at < to;
+        if (live && at === s.caret) html += caret;
+        if (i < line.length) html += '<span class="' + (on ? "on" : "") + (line[i] === " " ? " sp" : "") + '">' + escapeHtml(line[i]) + '</span>';
+        else if (on) html += '<span class="on nl"> </span>';
+      }
+      return '<div class="edit-line">' + html + '</div>';
+    }).join("");
+  }
+  function editWhere(s) {
+    const picked = editor.selection(s).replace(/\n/g, "（改行）");
+    if (picked) return "選択中：「" + picked + "」";
+    const before = s.text.slice(0, s.caret).split("\n"), column = before[before.length - 1].length;
+    return "カーソル：" + before.length + "行目の" + (column ? column + "文字目の後ろ" : "先頭");
+  }
+  function renderEditList() {
+    return heading("編集チャレンジ", "練習用の文章を、キーボードだけで目標の形に直します。使うキーと順番は自由です。", "EDIT CHALLENGE") + workSwitch("edit") +
+      editor.LEVELS.map((name, level) => '<h2 class="edit-level">' + name + '</h2><div class="edit-grid">' + editor.CHALLENGES.filter(c => c.level === level).map(c => {
+        const run = editRun(c.id), top = run?.best && run.best <= editGoal(c);
+        return '<button class="edit-card' + (run ? " done" : "") + '" data-edit="' + c.id + '"><b>' + c.title + '</b><span>' + c.text + '</span><small>' + (top ? "★ " : run ? "✓ " : "") + editRecord(c.id) + ' · 目安 ' + editGoal(c) + '手</small></button>';
+      }).join("") + '</div>').join("") +
+      '<p class="notice">★は、例を見ずに目安の手数で仕上げた印です。記録は各操作の習熟度とは別に保存します。実際のクリップボードやファイルは変更しません。</p>';
+  }
+  function renderEdit() {
+    const e = state.edit, c = e && editor.BY_ID[e.id];
+    if (!c) return renderEditList();
+    const goal = editGoal(c), s = e.text, last = editor.CHALLENGES[editor.CHALLENGES.length - 1] === c;
+    const target = c.select ? { text: s.text, anchor: s.text.indexOf(c.select), caret: s.text.indexOf(c.select) + c.select.length } : { text: c.goal, anchor: 0, caret: 0 };
+    return '<section class="edit-play"><div class="edit-head"><div><div class="overline">編集チャレンジ · ' + editor.LEVELS[c.level] + '</div><h1>' + c.title + '</h1><p>' + c.text + '</p></div>' +
+        catImage("edit-cat", e.done ? "happy" : "idle") + '</div>' +
+      '<div class="edit-board"><div class="edit-pane live" id="edit-stage" tabindex="0" role="group" aria-label="練習用の文章" aria-describedby="edit-status"><small>練習用の文章</small>' + editText(s, true) + '</div>' +
+      '<div class="edit-pane"><small>目標</small>' + (c.select ? editText(target, true).replace(/<i class="edit-caret"><\/i>/g, "") : editText(target, false)) + '</div></div>' +
+      '<div class="edit-info"><b>' + e.moves + '手</b><span>目安 ' + goal + '手</span>' + (s.clip ? '<span class="edit-clip">教材内のコピー：<q>' + escapeHtml(s.clip.replace(/\n/g, " ↵ ")) + '</q></span>' : "") + '</div>' +
+      '<div class="feedback ' + (e.done ? "success" : "") + '" id="edit-status" role="status">' + (e.note ? e.note + "<br>" : "") + (e.done ? "" : '<small>' + escapeHtml(editWhere(s)) + '</small>') + '</div>' +
+      '<div class="training-actions">' + (e.done ? '<button class="btn" data-edit-next="true">' + (last ? "一覧へ戻る" : "次のチャレンジへ") + ' <kbd class="enter-hint">Enter ↵</kbd></button><button class="btn secondary" data-edit-restart="true">もう一度</button>' :
+        '<button class="btn secondary" data-edit-restart="true">最初からやり直す</button>' + (e.hinted ? "" : '<button class="btn secondary" data-edit-hint="true">手順の例を見る</button>')) +
+        (last && e.done ? "" : '<button class="btn secondary" data-edit-list="true">一覧へ戻る</button>') + '</div>' +
+      (e.hinted || e.done ? '<div class="edit-sample"><h2>手順の例</h2><ol>' + editor.stepsFor(c, state.os).map(id => '<li><span>' + editItem(id).title + '</span>' + keycaps(keysFor(editItem(id))) + '</li>').join("") + '</ol></div>' : "") +
+      (e.done ? "" : '<details class="edit-palette"' + (e.palette ? " open" : "") + '><summary>画面のボタンで操作する</summary>' + editor.GROUPS.map(g => '<h3>' + g.label + '</h3><div>' + g.ids.map(id =>
+        '<button class="btn secondary small" data-edit-op="' + id + '">' + editItem(id).title + '</button>').join("") + '</div>').join("") + '</details>') +
+      '</section><p class="notice">単語の区切りは空白だけで判定します。空白の数と空の行は、仕上がりの判定に影響しません。実際のアプリでは、単語の区切り方が違うことがあります。</p>';
+  }
+  function startEdit(id) {
+    if (!Object.hasOwn(editor.BY_ID, id)) return;
+    const palette = state.edit?.palette;
+    setView("edit");
+    state.edit = { ...newEdit(id), palette: palette ?? Boolean(window.matchMedia?.("(pointer: coarse)").matches) };
+    render();
+  }
+  function nextEdit() {
+    const next = editor.CHALLENGES[editor.CHALLENGES.findIndex(c => c.id === state.edit.id) + 1];
+    if (next) startEdit(next.id);
+    else { state.edit = null; setView("edit"); }
+  }
+  function applyEdit(id, byKey) {
+    const e = state.edit, c = editor.BY_ID[e.id];
+    if (e.done) return;
+    const text = editor.apply(e.text, id, state.os), item = editItem(id);
+    if (text === e.text) { e.note = "「" + item.title + "」では何も変わりませんでした。"; render(); return; }
+    e.text = text; e.moves++; e.keysOnly = e.keysOnly && byKey; e.note = item.title;
+    if (editor.reached(text, c)) {
+      e.done = true;
+      const goal = editGoal(c), before = state.progress;
+      state.progress = recordEdit(before, e.id, e, localDay());
+      if (!persist()) state.progress = profiles[state.os] = before;
+      e.note = "<strong>できました。</strong> " + e.moves + "手で仕上げました。" + (e.moves <= goal ? "目安どおりの手数です。" : "例では" + goal + "手です。下の例と見比べてみましょう。");
+    }
+    render();
+  }
+  function editKeydown(event) {
+    const e = state.edit, tag = event.target?.tagName?.toLowerCase();
+    if (!e || event.isComposing || event.keyCode === 229 || ["input", "textarea", "select"].includes(tag)) return;
+    if (typeof document.hasFocus === "function" && !document.hasFocus()) return;
+    if (e.done) {
+      if (event.key === "Enter" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && (tag !== "button" || event.target.dataset?.editNext)) { event.preventDefault(); nextEdit(); }
+      return;
+    }
+    const id = editor.opFor(event, state.os, core);
+    if (!id && !isAnswerAttempt(event)) return;
+    if (event.cancelable !== false) event.preventDefault();
+    if (id) applyEdit(id, true);
+    else if (!event.repeat) { e.note = "押したキーは " + escapeHtml(describeKeys(event, state.os)) + " です。ここでは使いません。"; render(); }
   }
   function scenarioPanel(){
     if(state.queueOrigin!=="scenarios"||!state.dailyQueue.length)return "";
@@ -788,7 +897,7 @@
   }
   function render() {
     for (const btn of document.querySelectorAll(".nav-btn")) {
-      const active=btn.dataset.view===state.view || (btn.dataset.view==="tree"&&["skills","keyboard"].includes(state.view));
+      const active=btn.dataset.view===state.view || (btn.dataset.view==="tree"&&["skills","keyboard"].includes(state.view)) || (btn.dataset.view==="scenarios"&&state.view==="edit");
       btn.classList.toggle("active",active);
       if(active) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
@@ -801,6 +910,7 @@
       skills: renderSkillList,
       practice: renderPractice,
       scenarios: renderScenarios,
+      edit: renderEdit,
       library: renderLibrary,
       game: renderGame,
       guide: renderGuide
@@ -809,12 +919,14 @@
     if (progressReadError) main.innerHTML += '<p class="notice" role="alert">既存の学習記録を読み込めませんでした。上書きを防止しています。</p>';
     if (state.view === "tree") mountTree();
     if (state.view === "keyboard") revealKey();
+    if (state.view === "edit" && state.edit) (state.edit.done ? document.querySelector("[data-edit-next]") : document.getElementById("edit-stage"))?.focus({ preventScroll: true });
     if (state.view === "practice" && state.done) document.querySelector("[data-next]")?.focus({preventScroll:true});
     else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked, state.os) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
   }
   function setView(view) {
     if (!VIEWS.includes(view)) return;
     if (view !== state.view) {
+      state.edit = null;
       if (view !== "practice") {state.dailyQueue = []; state.dailyIndex = 0;}
       safeUnlock(); state.captureEnabled = true;
       state.catMotion = ""; state.catMotionToken++;
@@ -969,6 +1081,16 @@
      else if (btn.dataset.favorite) changeFavorite(btn.dataset.favorite);
     else if (btn.dataset.focused==="start"&&state.view==="skills") startFocused();
     else if (btn.dataset.scenario&&["scenarios","tree"].includes(state.view)) startScenario(btn.dataset.scenario);
+    else if (btn.dataset.edit) startEdit(btn.dataset.edit);
+    else if (btn.dataset.editRestart && state.edit) startEdit(state.edit.id);
+    else if (btn.dataset.editNext && state.edit) nextEdit();
+    else if (btn.dataset.editList) { state.edit = null; setView("edit"); }
+    else if (btn.dataset.editHint && state.edit) { state.edit.hinted = true; render(); }
+    else if (btn.dataset.editOp && state.edit) {
+      state.edit.palette = true;
+      applyEdit(btn.dataset.editOp, false);
+      if (!state.edit.done) document.querySelector('[data-edit-op="' + btn.dataset.editOp + '"]')?.focus({ preventScroll: true });
+    }
     else if (btn.dataset.skillReset) {
       state.skillQuery="";state.skillCategory="all";state.skillFilter="all";state.skillSort="curriculum";render();
       document.querySelector("[data-skill-reset]")?.focus({preventScroll:true});
@@ -1039,6 +1161,7 @@
   window.addEventListener("pagehide", () => safeUnlock(false));
   document.addEventListener("keydown", event => {
     if (state.view === "keyboard" && state.osChosen) { keyboardKeydown(event); return; }
+    if (state.view === "edit" && state.osChosen) { editKeydown(event); return; }
     if (!activeTraining()) return;
     if (event.key === "Escape" && (state.keyboardLocked || state.keyboardPending)) {
       event.preventDefault(); safeUnlock(); state.captureEnabled = false; render(); return;
