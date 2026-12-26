@@ -60,7 +60,7 @@ jobs:
         env:
           SMOKE_BROWSER: ${{ matrix.engine }}
   safari:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4

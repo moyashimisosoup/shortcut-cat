@@ -56,7 +56,7 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await page.evaluate(()=>{window.moves=[];const go=document.startViewTransition;if(go)document.startViewTransition=function(fn){window.moves.push(document.documentElement.dataset.travel);return go.call(document,fn);};});
   await page.locator('.nav-btn[data-view="library"]').click();await page.locator(".list-table").waitFor();
   await page.locator('.nav-btn[data-view="home"]').click();await page.locator(".review-panel").waitFor();
-  const slides=await page.evaluate(()=>Boolean(document.startViewTransition)); // without it, screens change at once
+  const slides=await page.evaluate(()=>Boolean(document.startViewTransition)&&!navigator.vendor.startsWith("Apple")); // WebKit must never start one: Safari crashes
   assert.deepEqual(await page.evaluate(()=>window.moves),slides?["forward","back"]:[]);
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.locator('.nav-btn[data-view="practice"]').click();await page.locator("#key-capture").waitFor();

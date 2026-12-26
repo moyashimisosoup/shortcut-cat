@@ -37,7 +37,11 @@ const toKey=token=>KEY[token]||(token.length===1?token.toLowerCase():token);
   await send("POST",base+"/url",{url:url+"#practice"});
   await wait('[data-os-choice="mac"]');
   await js("window.failures=[];addEventListener('error',e=>failures.push(e.message));addEventListener('unhandledrejection',e=>failures.push(String(e.reason)))");
-  console.log("view transitions:",await js("return typeof document.startViewTransition"));
+  // The hosted Mac asks for reduced motion. Turn motion back on, for the script and for the styles: that is where Safari crashed.
+  await js(`const mm=matchMedia.bind(window);window.matchMedia=q=>/reduced-motion/.test(q)?{matches:!/reduce\\)/.test(q),addEventListener(){},addListener(){}}:mm(q);
+   for(const sheet of document.styleSheets)for(let i=sheet.cssRules.length-1;i>=0;i--)if(/reduced-motion: ?reduce/.test(sheet.cssRules[i].media?.mediaText||""))sheet.deleteRule(i);
+   window.transitions=0;const go=document.startViewTransition;if(go)document.startViewTransition=function(f){window.transitions++;return go.call(document,f);};
+   window.events=[];addEventListener("keydown",e=>events.push([JSON.stringify(e.key),e.code,e.shiftKey?"shift":"",e.altKey?"option":"",e.metaKey?"cmd":""].filter(Boolean).join(" ")),true)`);
   await click('[data-os-choice="mac"]');await wait("#key-capture");await sleep(500);
   await press("⌘+C");await wait(".feedback.success");await shot("practice");
   await press("Return");await wait('[data-hint="practice"]');
@@ -53,12 +57,13 @@ const toKey=token=>KEY[token]||(token.length===1?token.toLowerCase():token);
   const wanted=[...new Set(SHORTCUTS.filter(x=>practiceMode(x,false,"mac")==="physical").map(x=>comboFor(x,"mac")))],missed=[];
   for(const combo of wanted){
    await js("const b=document.querySelector('[data-check-at=\"'+CSS.escape(arguments[0])+'\"]')||[...document.querySelectorAll('[data-check-at]')].find(x=>x.dataset.checkAt===arguments[0]);b.click()",combo);
-   await press(combo);
-   if(!await js("return JSON.parse(localStorage.getItem('shortcut-cat-keycheck')||'{}').mac?.[arguments[0]]==='ok'",combo))missed.push(combo+" ("+await js("return document.querySelector('.check-note')?.textContent||''")+")");
+   await js("window.events.length=0");await press(combo);
+   if(!await js("return JSON.parse(localStorage.getItem('shortcut-cat-keycheck')||'{}').mac?.[arguments[0]]==='ok'",combo))missed.push(combo+" ("+await js("return window.events.join(' / ')")+")");
   }
   await shot("check");
   console.log("keys received:",wanted.length-missed.length+"/"+wanted.length,missed.join(" | "));
   assert.deepEqual(await js("return window.failures"),[]);
+  assert.equal(await js("return window.transitions"),0,"Safari must not start a view transition");
   assert.deepEqual(missed,[]);
   console.log("Safari smoke PASS");
  }finally{

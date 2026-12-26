@@ -64,9 +64,11 @@
     children(target, next.content);
   }
 
-  // Moves to another screen. update() always runs once: at once without support, in the next frame with it.
+  // Moves to another screen. update() always runs once: in the next frame with a view transition, at once without.
   function travel(update, direction) {
-    if (calm() || typeof document === "undefined" || !document.startViewTransition || document.hidden) { update(); return; }
+    if (calm() || typeof document === "undefined" || document.hidden) { update(); return; }
+    // Safari 27.2 loses the whole page in the middle of a view transition here, so WebKit gets a plain entrance.
+    if (!document.startViewTransition || /^Apple/.test(navigator.vendor || "")) { update(); play(document.querySelector("main"), "enter"); return; }
     document.documentElement.dataset.travel = direction;
     const move = document.startViewTransition(update);
     // A newer move may cut this one short. That is fine.
