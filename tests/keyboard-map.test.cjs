@@ -8,7 +8,7 @@ const used = os => new Set(core.SHORTCUTS.flatMap(item => core.comboFor(item, os
 
 test("every key of every shortcut is on every keyboard", () => {
   for (const b of all) {
-    const tokens = new Set(b.keys.map(k => k.token));
+    const tokens = new Set(b.keys.flatMap(k => k.tokens));
     for (const token of used(b.os)) assert.ok(tokens.has(token), b.name + " lacks " + token);
   }
 });
@@ -28,7 +28,7 @@ test("keys stay on the board, never overlap, and have unique ids", () => {
 });
 test("arrow keys can reach every key that has a skill", () => {
   for (const b of all) {
-    const tokens = used(b.os), keys = b.keys.filter(k => tokens.has(k.token)), seen = new Set(["C"]), todo = ["C"];
+    const tokens = used(b.os), keys = b.keys.filter(k => k.tokens.some(t => tokens.has(t))), seen = new Set(["C"]), todo = ["C"];
     while (todo.length) {
       const id = todo.pop();
       for (const dir of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {

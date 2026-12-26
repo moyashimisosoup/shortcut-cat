@@ -416,24 +416,25 @@
     mountedMap.select(id, { focus, reveal });
   }
   // Keyboard view: the same progress as the map, looked up by key.
-  const skillsOn = token => SHORTCUTS.filter(item => keysFor(item).split("+").includes(token));
+  const skillsOn = tokens => SHORTCUTS.filter(item => keysFor(item).split("+").some(x => tokens.includes(x)));
   const board = () => keyboard.layout(state.os, state.keyLayout);
-  const usableKeys = () => board().keys.filter(k => k.token && skillsOn(k.token).length);
+  const usableKeys = () => board().keys.filter(k => skillsOn(k.tokens).length);
   const currentKey = () => { const keys = usableKeys(); return keys.find(k => k.id === state.keyId) || keys.find(k => k.id === "C") || keys[0]; };
-  function keyInfo(token) {
-    const items = skillsOn(token), levelsOf = items.map(progressFor), learned = levelsOf.filter(x => x >= 2).length;
+  function keyInfo(tokens) {
+    const items = skillsOn(tokens), levelsOf = items.map(progressFor), learned = levelsOf.filter(x => x >= 2).length;
     return { items, learned, full: items.length > 0 && learned === items.length,
       done: Math.round(levelsOf.reduce((sum, x) => sum + Math.min(x, 2), 0) / 2 / (items.length || 1) * 100),
       due: items.some(item => progressFor(item) && reviewInfo(state.progress, item.id, localDay()).state === "due") };
   }
   // Keys pressed together with this one in some shortcut.
-  const partners = token => new Set(skillsOn(token).flatMap(item => keysFor(item).split("+")).filter(x => x !== token));
+  const partners = tokens => new Set(skillsOn(tokens).flatMap(item => keysFor(item).split("+")).filter(x => !tokens.includes(x)));
+  const keyName = k => k.tokens.map(keyLabel).join(" ");
   function keyMarkup(k, size, chosen, pairs) {
     const place = ' style="left:' + k.x / size.width * 100 + "%;top:" + k.y / size.height * 100 + "%;width:" + k.w / size.width * 100 + "%;height:" + k.h / size.height * 100 + '%';
-    const info = k.token ? keyInfo(k.token) : null, small = k.label.length > 2 ? ' class="long"' : "";
+    const info = k.token ? keyInfo(k.tokens) : null, small = k.label.length > 2 ? ' class="long"' : "";
     if (!info?.items.length) return '<span class="kb-key unused" aria-hidden="true"' + place + '"><span class="kb-cap"><b' + small + '>' + escapeHtml(k.label) + '</b></span></span>';
-    return '<button type="button" class="kb-key' + (info.full ? " full" : "") + (k.h < 1 ? " half" : "") + (k.token === chosen.token ? " selected" : "") + (pairs.has(k.token) ? " pair" : "") + '" data-key="' + k.id + '" data-token="' + k.token +
-      '" aria-pressed="' + (k.token === chosen.token) + '" tabindex="' + (k.id === chosen.id ? 0 : -1) + '" aria-label="' + escapeHtml(keyLabel(k.token)) + 'キー、' + info.items.length + '個中' + info.learned + '個を習得' + (info.due ? '、復習時期の操作あり' : '') + '"' + place + ";--done:" + info.done + '%">' +
+    return '<button type="button" class="kb-key' + (info.full ? " full" : "") + (k.h < 1 ? " half" : "") + (k.token === chosen.token ? " selected" : "") + (k.tokens.some(t => pairs.has(t)) ? " pair" : "") + '" data-key="' + k.id +
+      '" aria-pressed="' + (k.token === chosen.token) + '" tabindex="' + (k.id === chosen.id ? 0 : -1) + '" aria-label="' + escapeHtml(keyName(k)) + 'キー、' + info.items.length + '個中' + info.learned + '個を習得' + (info.due ? '、復習時期の操作あり' : '') + '"' + place + ";--done:" + info.done + '%">' +
       '<span class="kb-cap"><b' + small + '>' + escapeHtml(k.label) + '</b><small>' + info.learned + '/' + info.items.length + '</small>' + (info.due ? '<i>↻</i>' : '') + '</span></button>';
   }
   function keySkillRow(item) {
@@ -441,19 +442,19 @@
       '<div class="skill-list-keys">' + keycaps(keysFor(item)) + '</div><button class="btn secondary small" data-go-practice="' + item.id + '" aria-label="' + escapeHtml(item.title) + 'を練習">練習</button></li>';
   }
   function keyPanel() {
-    const { token } = currentKey(), info = keyInfo(token), shown = 6;
+    const k = currentKey(), info = keyInfo(k.tokens), shown = 6;
     const items = info.items.slice().sort((a, b) => Number(progressFor(a) >= 2) - Number(progressFor(b) >= 2) || Number(isOpen(state.progress, b)) - Number(isOpen(state.progress, a)));
-    return '<div class="kb-panel-head">' + keycaps(token) + '<div><h2>このキーを使う操作</h2><p>' + info.items.length + '個中' + info.learned + '個を習得しています。</p></div>' +
-      '<button class="btn" data-key-practice="' + token + '">このキーを練習（' + Math.min(5, items.length) + '問）→</button></div>' +
+    return '<div class="kb-panel-head"><kbd class="keycap">' + escapeHtml(keyName(k)) + '</kbd><div><h2>このキーを使う操作</h2><p>' + info.items.length + '個中' + info.learned + '個を習得しています。</p></div>' +
+      '<button class="btn" data-key-practice="' + k.id + '">このキーを練習（' + Math.min(5, items.length) + '問）→</button></div>' +
       '<ul class="kb-skills">' + items.slice(0, shown).map(keySkillRow).join("") + '</ul>' +
       (items.length > shown ? '<details><summary>残りの' + (items.length - shown) + '個を見る</summary><ul class="kb-skills">' + items.slice(shown).map(keySkillRow).join("") + '</ul></details>' : "");
   }
   function renderKeyboard() {
-    const size = board(), chosen = currentKey(), pairs = partners(chosen.token);
-    const tokens = [...new Set(usableKeys().map(k => k.token))], full = tokens.filter(t => keyInfo(t).full).length;
+    const size = board(), chosen = currentKey(), pairs = partners(chosen.tokens);
+    const keys = [...new Map(usableKeys().map(k => [k.token, k])).values()], full = keys.filter(k => keyInfo(k.tokens).full).length;
     state.keyId = chosen.id;
     return '<div class="map-head"><div><div class="overline">KEYBOARD</div><h1>キーボードの地図</h1><p>操作を覚えるほど、キーが黒く満ちていきます。文字か数字のキーを押して選ぶこともできます。</p></div>' + skillViewSwitch("keyboard") + '</div>' +
-      '<div class="kb-tools"><span>使う操作をすべて習得したキー <b>' + full + ' / ' + tokens.length + '</b></span><div class="skill-view-switch" role="group" aria-label="キーボードの配列">' +
+      '<div class="kb-tools"><span>使う操作をすべて習得したキー <b>' + full + ' / ' + keys.length + '</b></span><div class="skill-view-switch" role="group" aria-label="キーボードの配列">' +
       [["jis", "日本語（JIS）"], ["us", "英語（US）"]].map(([id, label]) => '<button class="btn small ' + (id === state.keyLayout ? "" : "secondary") + '" data-key-layout="' + id + '" aria-pressed="' + (id === state.keyLayout) + '">' + label + '</button>').join("") + '</div></div>' +
       '<div class="kb-scroll" id="kb-scroll"><div class="kb-board ' + state.os + '" role="group" aria-label="キーボード。矢印キーで隣のキーへ移れます" style="--units:' + size.width + ";--rows:" + size.height + '">' +
       '<div class="kb-cat" id="kb-cat" aria-hidden="true" style="left:' + (chosen.x + chosen.w / 2) / size.width * 100 + '%">' + catImage("", "idle") + '</div>' +
@@ -478,10 +479,10 @@
     state.keyId = id;
     const port = document.getElementById("kb-scroll");
     if (!port) { render(); return; }
-    const pairs = partners(k.token);
+    const pairs = partners(k.tokens), byId = Object.fromEntries(usableKeys().map(x => [x.id, x]));
     for (const btn of port.querySelectorAll("[data-key]")) {
-      const chosen = btn.dataset.token === k.token;
-      btn.classList.toggle("selected", chosen); btn.classList.toggle("pair", pairs.has(btn.dataset.token));
+      const x = byId[btn.dataset.key], chosen = x.token === k.token;
+      btn.classList.toggle("selected", chosen); btn.classList.toggle("pair", x.tokens.some(t => pairs.has(t)));
       btn.setAttribute("aria-pressed", chosen); btn.tabIndex = btn.dataset.key === id ? 0 : -1;
       if (btn.dataset.key === id) {
         if (focus) btn.focus({ preventScroll: true });
@@ -498,10 +499,10 @@
   }
   function keyboardKeydown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || ["INPUT", "SELECT", "TEXTAREA"].includes(event.target?.tagName)) return;
-    const token = keyboard.pressedToken(event), at = event.target?.dataset?.key;
-    if (token) {
-      if (skillsOn(token).length) selectKey(token, Boolean(at));
-      else flash(token + "キーを使う操作は、まだありません。");
+    const pressed = keyboard.pressedToken(event), at = event.target?.dataset?.key;
+    if (pressed) {
+      if (skillsOn([pressed]).length) selectKey(pressed, Boolean(at));
+      else flash(pressed + "キーを使う操作は、まだありません。");
     } else if (at && String(event.key).startsWith("Arrow")) {
       event.preventDefault();
       const next = keyboard.neighbour(usableKeys(), at, event.key);
@@ -562,8 +563,11 @@
       ["修飾キー",state.os === "mac" ? ["Ctrl","Shift","Option","⌘","Fn"] : ["Ctrl","Shift","Alt","Win"]],
       ["アルファベット","ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")],
       ["矢印・移動",["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","Tab","Space",...(state.os === "mac" ? ["Return","Delete"] : ["Enter","Backspace","Delete"]),"Esc"]],
-      ["数字・記号・その他",["0","1","2","3","4","5","6","7","8","9","Plus","-",",",".",...(state.os === "mac" ? ["[","]","F11"] : ["F2","F4","PrtSc"])]]
+      ["数字・記号・その他",["0","1","2","3","4","5","6","7","8","9","Plus","-",",","."]]
     ];
+    // Whatever else the curriculum uses on this OS.
+    const listed = new Set(groups.flatMap(g => g[1]));
+    groups[3][1].push(...[...new Set(SHORTCUTS.flatMap(item => keysFor(item).split("+")))].filter(k => !listed.has(k)).sort());
     const mods = groups[0][1];
     return '<section class="virtual-board" aria-label="画面上のキーボード"><p>修飾キーとメインキーを選んでください。</p>' +
       '<div class="virtual-answer"><span aria-live="polite">' + (state.virtualKeys.length ? escapeHtml(state.virtualKeys.join(" + ")) : "キー未選択") +
@@ -958,7 +962,7 @@
       else { state.selected = "hub:" + btn.dataset.category; state.category = btn.dataset.category; state.mapView = { zoom: state.mapView.zoom }; setView("tree"); }
     } else if (btn.dataset.node) selectNode(btn.dataset.node, false, btn.dataset.reveal !== undefined);
     else if (btn.dataset.fieldPractice) startSet(SHORTCUTS.filter(item => item.category === btn.dataset.fieldPractice), "tree");
-    else if (btn.dataset.keyPractice) startSet(skillsOn(btn.dataset.keyPractice), "keyboard");
+    else if (btn.dataset.keyPractice) startSet(skillsOn(board().keys.find(k => k.id === btn.dataset.keyPractice)?.tokens || []), "keyboard");
     else if (btn.dataset.key) selectKey(btn.dataset.key);
     else if (keyboard.LAYOUTS.includes(btn.dataset.keyLayout)) selectLayout(btn.dataset.keyLayout);
     else if (btn.dataset.mapTool) return;

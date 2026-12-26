@@ -31,7 +31,40 @@
       snapshots:[
         {left:"ホーム ｜ 調べもの",right:"",note:"調べものタブを閉じる操作を画面上で選びます。"},
         {left:"ホーム",right:"調べもの",note:"閉じたタブを復元する操作を選びます。"},
-        {left:"ホーム ｜ 調べもの",right:"",note:"教材内のタブが復元されました。"}]}
+        {left:"ホーム ｜ 調べもの",right:"",note:"教材内のタブが復元されました。"}]},
+    {id:"xl-total",title:"合計を出して見やすくする",goal:"売上の合計を出し、桁区切りを付けます。セルの選択と式の確定は、教材が自動で行います。",labels:["売上表","合計のセル"],steps:["xl-sum","xl-number"],
+      snapshots:[
+        {left:"4月 ｜ 1200\n5月 ｜ 1500\n合計 ｜ （空）",right:"",note:"合計のセルを選んでいます。合計を出す式を入れます。"},
+        {left:"4月 ｜ 1200\n5月 ｜ 1500\n合計 ｜ 2700",right:"4月と5月の合計",note:"表の数値を選びました。桁区切りの表示にします。"},
+        {left:"4月 ｜ 1,200\n5月 ｜ 1,500\n合計 ｜ 2,700",right:"4月と5月の合計",note:"合計を出し、読みやすい表示にできました。"}]},
+    {id:"xl-copy-formula",title:"式を下の行へ写す",goal:"税率のセルを固定してから、同じ式を下の行へ写します。範囲は教材が自動で選びます。",labels:["価格表（税率は B1）","最初の行の式"],steps:["xl-absolute","xl-fill-down"],
+      snapshots:[
+        {left:"税率 ｜ 1.1\n100 ｜ 110\n200 ｜ （空）\n300 ｜ （空）",right:"=A2*B1",note:"このまま写すと、税率の参照がずれます。B1を固定します。"},
+        {left:"税率 ｜ 1.1\n100 ｜ 110\n200 ｜ （空）\n300 ｜ （空）",right:"=A2*$B$1",note:"B1を固定できました。式を下の行へ写します。"},
+        {left:"税率 ｜ 1.1\n100 ｜ 110\n200 ｜ 220\n300 ｜ 330",right:"=A2*$B$1",note:"どの行も同じ税率で計算できました。"}]},
+    {id:"xl-add-row",title:"表の途中に行を足す",goal:"行を選んで空の行を入れ、今日の日付を記録します。",labels:["作業記録","選択中"],steps:["xl-row","xl-insert","xl-date"],
+      snapshots:[
+        {left:"資料の作成\n資料の確認",right:"「資料の確認」のセル",note:"「資料の確認」の行全体を選びます。"},
+        {left:"資料の作成\n資料の確認",right:"「資料の確認」の行全体",note:"選んだ行の上に、空の行を入れます。"},
+        {left:"資料の作成\n（空の行）\n資料の確認",right:"空の行の最初のセル",note:"空のセルに、今日の日付を入れます。"},
+        {left:"資料の作成\n（今日の日付）\n資料の確認",right:"日付のセル",note:"行を足して、日付を記録できました。"}]},
+    {id:"wd-title",title:"題名を整える",goal:"1行目を見出しにして、中央にそろえます。",labels:["お知らせ","1行目の書式"],steps:["wd-heading1","wd-center"],
+      snapshots:[
+        {left:"会議のお知らせ\n来週の会議についてお知らせします。",right:"標準 ・ 左ぞろえ",note:"1行目を見出し1にします。"},
+        {left:"会議のお知らせ\n来週の会議についてお知らせします。",right:"見出し1 ・ 左ぞろえ",note:"見出しになりました。中央にそろえます。"},
+        {left:"会議のお知らせ\n来週の会議についてお知らせします。",right:"見出し1 ・ 中央ぞろえ",note:"題名を整えられました。"}]},
+    {id:"wd-copy-look",title:"見た目をそろえる",goal:"「締め切り」を太字にして、同じ見た目を「持ち物」にも付けます。文字の選択は教材が自動で行います。",labels:["締め切り","持ち物"],steps:["bold","wd-copy-format","wd-paste-format"],
+      snapshots:[
+        {left:"標準の文字",right:"標準の文字",note:"「締め切り」を太字にします。"},
+        {left:"太字",right:"標準の文字",note:"「締め切り」の書式をコピーします。"},
+        {left:"太字",right:"標準の文字",note:"「持ち物」を選びました。書式を貼り付けます。",buffer:"太字の書式"},
+        {left:"太字",right:"太字",note:"2つの見た目がそろいました。",buffer:"太字の書式"}]},
+    {id:"wd-review",title:"直したところを伝える",goal:"変更を記録しながら文字を置き換え、理由をコメントに残します。画面での入力は教材が自動で行います。",labels:["案内文","校閲の状態"],steps:["wd-track","wd-replace","wd-comment"],
+      snapshots:[
+        {left:"会場は第1会議室です。",right:"変更を記録していません",note:"変更履歴の記録を始めます。"},
+        {left:"会場は第1会議室です。",right:"変更を記録中",note:"「第1」を「第2」に置き換える画面を開きます。"},
+        {left:"会場は第2会議室です。",right:"変更1件",note:"置き換えました。理由をコメントに残します。"},
+        {left:"会場は第2会議室です。",right:"変更1件 ・ コメント1件",note:"変更とその理由を残せました。"}]}
   ];
   const SCENARIO_BY_ID=Object.fromEntries(SCENARIOS.map(s=>[s.id,s]));
   function scenarioSnapshot(id,completed){
@@ -50,7 +83,7 @@
     out.scenarioRuns=runs;return out;
   }
   const MODIFIERS = { ctrl: "ctrlKey", "⌘": "metaKey", shift: "shiftKey", alt: "altKey", option: "altKey" };
-  const KEY_LABELS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Plus: "+" };
+  const KEY_LABELS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Plus: "+", PageUp: "PgUp", PageDown: "PgDn" };
   const keyLabel = key => KEY_LABELS[key] || key;
   function parseCombo(combo) {
     if (typeof combo !== "string" || !combo) return null;
@@ -77,18 +110,21 @@
     if (os === "mac" && key === "Backspace") return "Delete";
     // Shift and Option change event.key, so read letters and digits from the key position.
     if ((event.altKey || event.shiftKey) && /^(Key[A-Z]|Digit\d)$/.test(code)) return code.slice(-1);
+    if (event.shiftKey && (code === "Period" || code === "Comma")) return code === "Period" ? "." : ",";
     return key.length === 1 ? key.toUpperCase() : key;
   }
   // "+" is Shift+; on JIS, Shift+= on US and its own key on a number pad. All of them zoom in.
-  const isPlus = event => ["+", "=", ";"].includes(event.key) || event.code === "NumpadAdd";
+  // When the shortcut itself includes Shift, only a real "+" counts.
+  const isPlus = (event, shifted) => (shifted ? ["+"] : ["+", "=", ";"]).includes(event.key) || event.code === "NumpadAdd";
   function matchesShortcut(event, item, os, locked = false) {
     if (!event || !item || practiceMode(item, locked, os) !== "physical") return false;
     const combo = parseCombo(comboFor(item, os));
     if (!combo || combo.modifiers.some(mod => !MODIFIERS[mod])) return false;
-    const plus = combo.key === "Plus";
+    const plus = combo.key === "Plus", equals = combo.key === "="; // "=" is Shift+- on JIS
     const wanted = new Set(combo.modifiers.map(mod => MODIFIERS[mod]));
-    if (!["ctrlKey", "metaKey", "altKey", "shiftKey"].every(flag => (plus && flag === "shiftKey") || Boolean(event[flag]) === wanted.has(flag))) return false;
-    if (plus) return isPlus(event);
+    if (!["ctrlKey", "metaKey", "altKey", "shiftKey"].every(flag => ((plus || equals) && flag === "shiftKey") || Boolean(event[flag]) === wanted.has(flag))) return false;
+    if (plus) return isPlus(event, wanted.has("shiftKey"));
+    if (equals) return event.key === "=";
     const expected = combo.key.toLowerCase();
     return eventKey(event, os).toLowerCase() === expected || String(event.key || "").toLowerCase() === expected ||
       String(event.code || "").toLowerCase() === "key" + expected;
