@@ -50,7 +50,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
       getItem: name => storage.get(name) ?? null,
       setItem: (name, value) => storage.set(name, value)
     },
-    history: { replaceState(_state, _title, hash) { location.hash = hash; } },
+    history: { steps: [], replaceState(_state, _title, hash) { location.hash = hash; }, pushState(_state, _title, hash) { this.steps.push(location.hash); location.hash = hash; } },
     location,
     Date,
     console
@@ -73,7 +73,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
     });
     return prevented;
   };
-  return { main, storage, handlers, click, navigate, key, osSelect };
+  return { main, storage, handlers, click, navigate, key, osSelect, history: context.history, location };
 }
 // The set ends on a summary of what was practised; Enter goes back to where it was started.
 function finishSet(ui, count) {
@@ -518,4 +518,44 @@ test("changing the system restarts the challenge, and leaving it frees the keys"
 test("a skill on the map links to the challenges that use it",()=>{
   const ui=startApp(true,"#tree");ui.click({node:"copy"});
   assert.match(ui.main.innerHTML,/data-edit="copy-line"/);
+});
+
+const check=ui=>JSON.parse(ui.storage.get("shortcut-cat-keycheck")||"null");
+test("the key check records what reaches the page and never touches learning records",()=>{
+  const ui=startApp(true,"#check");
+  assert.match(ui.main.innerHTML,/Ctrl \+ C を押してください/);
+  assert.equal(ui.key("j"),true);assert.match(ui.main.innerHTML,/届いたのは Ctrl \+ J です/);assert.equal(check(ui),null);
+  assert.equal(ui.key("c"),true);assert.equal(check(ui).win["Ctrl+C"],"ok");
+  assert.match(ui.main.innerHTML,/Ctrl \+ C が届きました/);
+  ui.click({check:"undo"});assert.equal(check(ui).win["Ctrl+C"],"no");
+  assert.equal(ui.storage.has("shortcut-cat-v2"),false);
+  ui.click({check:"reset"});assert.deepEqual(check(ui).win,{});
+});
+test("a key that did not react is answered on screen, on that system only",()=>{
+  const ui=startApp(true,"#check");
+  ui.click({check:"no"});assert.equal(check(ui).win["Ctrl+C"],"no");
+  ui.navigate("library");ui.click({goPractice:"copy"});
+  assert.match(ui.main.innerHTML,/この端末では反応しなかったキー/);assert.match(ui.main.innerHTML,/virtual-board/);
+  ui.osSelect.value="mac";ui.handlers["os:change"]();assert.doesNotMatch(ui.main.innerHTML,/virtual-board/);
+  const again=startApp(true,"#check",[["shortcut-cat-keycheck",JSON.stringify({win:{"Ctrl+C":"ok","Ctrl+V":"broken","x":"no"}})]]);
+  assert.match(again.main.innerHTML,/<span>1 \/ \d+<\/span>/);assert.match(again.main.innerHTML,/Ctrl \+ V を押してください/);
+  assert.doesNotThrow(()=>startApp(true,"#check",[["shortcut-cat-keycheck","{broken"]]));
+});
+test("every key the page expects can be checked once",()=>{
+  for(const os of ["win","mac"]){
+    const ui=startApp(true,"#check",[["shortcut-cat-os",os]]);
+    const wanted=new Set(core.SHORTCUTS.filter(x=>core.practiceMode(x,false,os)==="physical").map(x=>core.comboFor(x,os)));
+    assert.equal(ui.main.innerHTML.match(/data-check-at=/g).length,wanted.size);
+    for(let i=0;i<wanted.size;i++)ui.click({check:"no"});
+    assert.match(ui.main.innerHTML,/すべて確かめました/);
+  }
+});
+test("the back button returns to the previous screen and closes an opened challenge",()=>{
+  const ui=startApp(true,"#home");
+  ui.navigate("tree");ui.navigate("library");assert.deepEqual([...ui.history.steps],["#home","#tree"]);
+  ui.location.hash="#tree";ui.handlers["window:popstate"]();assert.match(ui.main.innerHTML,/map-view/);
+  assert.equal(ui.history.steps.length,2,"going back adds no step");
+  ui.location.hash="";ui.handlers["window:popstate"]();assert.match(ui.main.innerHTML,/review-panel/);
+  ui.location.hash="#edit";ui.handlers["window:popstate"]();ui.click({edit:"pick-word"});assert.match(ui.main.innerHTML,/edit-stage/);
+  ui.handlers["window:popstate"]();assert.doesNotMatch(ui.main.innerHTML,/edit-stage/);
 });
