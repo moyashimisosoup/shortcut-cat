@@ -21,8 +21,11 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
  let browser;
  try{
   browser=await chromium.launch({headless:true,channel:process.env.SMOKE_CHANNEL||undefined});
+  // Three visitors who share nothing but the browser, so they can go at the same time.
+  const errors=[];
+  const desktop=async()=>{
   const page=await browser.newPage({viewport:{width:1120,height:800}});
-  page.setDefaultTimeout(10000);const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(10000);page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url+"#practice");
   await page.locator('[data-os-choice="win"]').click();
   await page.locator("#key-capture").waitFor();
@@ -128,7 +131,24 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await page.keyboard.press("Enter");
   await page.locator(".focused-controls").waitFor();
   await count(page.locator(".skill-list-row"),1);
+  await page.goto(url+"#scenarios");
+  await page.locator('[data-scenario="duplicate-note"]').click();await ready(page);
+  await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+c");await page.locator(".scenario-buffer").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+v");
+  await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
+  await page.keyboard.press("Enter");await page.locator(".result h1",{hasText:"ができました"}).waitFor();
+  await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
+  await page.goto(url+"#edit");await page.locator('[data-edit="move-first"]').click();await ready(page,"edit-stage");
+  for(const k of ["Meta+Shift+ArrowRight","Meta+x","Meta+ArrowDown","Meta+v"])await page.keyboard.press(k);
+  await page.locator("#edit-status.success").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.editRuns["move-first"].best),4);
+  await page.keyboard.press("Enter");await page.locator("h1",{hasText:"題名をいちばん上へ移す"}).waitFor();
+  };
+  const phone=async()=>{
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  mobile.setDefaultTimeout(10000);mobile.on("pageerror",e=>errors.push(e.message));
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();
   await mobile.locator('[data-go-practice="new-tab"]').click();
@@ -155,29 +175,17 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await mobile.locator('[data-key="A"]').click();
   const board=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth,key:document.querySelector('[data-key="A"]').getBoundingClientRect().width}));
   assert.ok(board.s<=board.w+1&&board.key>=44,JSON.stringify(board));
-  await page.goto(url+"#scenarios");
-  await page.locator('[data-scenario="duplicate-note"]').click();await ready(page);
-  await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();
-  await page.keyboard.press("Enter");await page.keyboard.press("Meta+c");await page.locator(".scenario-buffer").waitFor();
-  await page.keyboard.press("Enter");await page.keyboard.press("Meta+v");
-  await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
-  await page.keyboard.press("Enter");await page.locator(".result h1",{hasText:"ができました"}).waitFor();
-  await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
-  await page.goto(url+"#edit");await page.locator('[data-edit="move-first"]').click();await ready(page,"edit-stage");
-  for(const k of ["Meta+Shift+ArrowRight","Meta+x","Meta+ArrowDown","Meta+v"])await page.keyboard.press(k);
-  await page.locator("#edit-status.success").waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.editRuns["move-first"].best),4);
-  await page.keyboard.press("Enter");await page.locator("h1",{hasText:"題名をいちばん上へ移す"}).waitFor();
   await mobile.goto(url+"#edit");await mobile.locator('[data-edit="clear-line"]').click();await ready(mobile,"edit-stage");
   if(!await mobile.locator(".edit-palette[open]").count())await mobile.locator(".edit-palette summary").click();
   await mobile.locator('[data-edit-op="select-line-end"]').click();await mobile.locator('[data-edit-op="backspace"]').click();
   await mobile.locator("#edit-status.success").waitFor();
   const play=await mobile.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
   assert.ok(play[0]<=play[1]+1,play.join("/"));
-  assert.equal(errors.length,0,errors.join("\n"));
+  };
+  const offline=async()=>{
   const offlineContext=await browser.newContext();
   const offlinePage=await offlineContext.newPage();
+  offlinePage.setDefaultTimeout(10000);offlinePage.on("pageerror",e=>errors.push(e.message));
   await offlinePage.goto(url+"#guide");
   await offlinePage.locator('[data-os-choice="win"]').click();
   await offlinePage.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
@@ -202,7 +210,13 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   assert.deepEqual(offlineProgress.favorites,["copy"]);
   await offlineContext.setOffline(false);
   await offlineContext.close();
+  };
+  await Promise.all([desktop(),phone(),offline()]);
+  assert.equal(errors.length,0,errors.join("\n"));
   console.log("Offline C08 shell + favorite + focused practice + history PASS");
   console.log("Chromium browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");
- }finally{if(browser)await browser.close();server.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+ }finally{// Edge can take 15 s to shut down. Playwright ends the browser it started when this process exits.
+  if(browser)await Promise.race([browser.close(),new Promise(r=>setTimeout(r,3000))]);
+  server.close();server.closeAllConnections();
+ }
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>process.exit());
