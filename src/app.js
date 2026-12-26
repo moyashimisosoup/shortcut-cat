@@ -7,8 +7,8 @@
   const ui = window.ShortcutCatUI;
   if (!core || !skillMap || !keyboard || !editor || !ui) throw new Error("Shortcut Cat curriculum is unavailable");
   const { CATEGORIES, SHORTCUTS, BY_ID, matchesShortcut, matchesVirtual, practiceMode, initialProgress, safeProgress, record, level, chooseNext, reviewInfo, reviewPlan, skillEvidence, skillList, SKILL_FILTERS, SKILL_SORTS, toggleFavorite, focusedQueue, SCENARIOS, SCENARIO_BY_ID, scenarioSnapshot, scenarioCompletion, recordEdit, comboFor, keyLabel, isAnswerAttempt, describeKeys, isOpen, nextSkills, relatedSkills } = core;
-  const VIEWS = ["home", "tree", "keyboard", "skills", "practice", "game", "scenarios", "edit", "library", "guide"]; // left to right, so screens slide the right way
-  const TAB = { keyboard: "tree", skills: "tree", game: "practice", edit: "scenarios" }; // which main tab a screen belongs to
+  const VIEWS = ["home", "tree", "keyboard", "skills", "practice", "game", "scenarios", "edit", "library", "guide", "check"]; // left to right, so screens slide the right way
+  const TAB = { keyboard: "tree", skills: "tree", game: "practice", edit: "scenarios", check: "guide" }; // which main tab a screen belongs to
   const LEGACY_STORAGE = "shortcut-cat-v1";
   const STORAGE = "shortcut-cat-v2";
   let progressReadError = false;
@@ -18,6 +18,7 @@
   let installEvent = null;
   const OS_STORAGE = "shortcut-cat-os";
   const LAYOUT_STORAGE = "shortcut-cat-layout";
+  const CHECK_STORAGE = "shortcut-cat-keycheck"; // which keys reach this browser; about the device, so not part of a backup
   const main = document.getElementById("app-content");
   const osSelect = document.getElementById("os-switch");
   const toast = document.getElementById("toast");
@@ -36,6 +37,7 @@
     question: "copy",
     practiceCategory: "basic",
     dailyQueue: [], dailyIndex: 0, queueOrigin:"home", scenarioId:"", scenarioAnswers:[], edit: null,
+    checkAt: "", checkNote: "", checkLast: "",
     setLog: [], startLevel: 0, result: null, missed: "", focusAfter: "",
     search: "",
     skillQuery: "", skillCategory: "all", skillFilter: "all", skillSort:"curriculum", skillLimit:5,
@@ -59,7 +61,14 @@
   let mountedMap = null;
   let moving = false, painted = "";
   const icon = ui.icon;
-  const gamePool = () => SHORTCUTS.filter(item => practiceMode(item, false, state.os) === "physical");
+  const checks = readChecks();
+  // How a skill is answered here. A key that did not react in the key check is answered on screen.
+  // Safari 27.2 on a Mac never passed these to the page (tests/safari-smoke.cjs), so they start on screen until the key check hears them.
+  const SAFARI_KEEPS = typeof navigator !== "undefined" && /^Apple/.test(navigator.vendor || "") ? ["⌘+O", "⌘+L", "⌘+R", "⌘+1", "⌘+2", "⌘+5", "⌘+9"] : [];
+  const kept = item => state.os === "mac" && !checks.mac[keysFor(item)] && SAFARI_KEEPS.includes(keysFor(item));
+  const unheard = item => checks[state.os][keysFor(item)] === "no" || kept(item);
+  const modeOf = (item, locked = false) => !locked && unheard(item) ? "virtual" : practiceMode(item, locked, state.os);
+  const gamePool = () => SHORTCUTS.filter(item => modeOf(item) === "physical");
   osSelect.value = state.os;
 
   function readOS() {
@@ -67,6 +76,17 @@
   }
   function readLayout() {
     try { const value = localStorage.getItem(LAYOUT_STORAGE); return keyboard.LAYOUTS.includes(value) ? value : "jis"; } catch { return "jis"; }
+  }
+  function readChecks() {
+    const result = { win: {}, mac: {} };
+    try {
+      const saved = JSON.parse(localStorage.getItem(CHECK_STORAGE) || "null");
+      for (const os of ["win", "mac"]) for (const item of SHORTCUTS) {
+        const combo = comboFor(item, os), value = saved?.[os]?.[combo];
+        if (value === "ok" || value === "no") result[os][combo] = value;
+      }
+    } catch {}
+    return result;
   }
   function selectOS(os) {
     if (!["win","mac"].includes(os)) return;
@@ -190,7 +210,7 @@
   const pips = lv => '<span class="pips" aria-hidden="true">' + [1, 2, 3].map(i => '<i' + (i <= lv ? ' class="on"' : '') + '></i>').join("") + '</span>';
   // How many correct answers are still needed, as stamps to fill. fresh = the last one was earned just now.
   function stamps(item, fresh = false) {
-    const e = skillEvidence(state.progress, item.id), real = practiceMode(item, false, state.os) === "physical";
+    const e = skillEvidence(state.progress, item.id), real = modeOf(item) === "physical";
     const lv = real ? e.physical : e.alternative, goal = lv < 2 ? 2 : 5;
     if (lv === 3) return "";
     const have = Math.min(goal, real ? e.own : lv < 2 ? e.ownVirtual : e.ownVirtual + e.manual);
@@ -215,7 +235,7 @@
   }
   // What the learner still needs, counted the way this skill is normally answered.
   function nextStep(item) {
-    const e=skillEvidence(state.progress,item.id),real=practiceMode(item,false,state.os)==="physical";
+    const e=skillEvidence(state.progress,item.id),real=modeOf(item)==="physical";
     const own=real?e.own:e.ownVirtual,days=real?e.days:e.otherDays,lv=real?e.physical:e.alternative;
     if(lv<2)return "答えを見ずにあと"+Math.max(1,2-own)+"回正解すると習得です。";
     const done=real?own:own+e.manual;
@@ -403,7 +423,7 @@
         '<div class="tree-summary"><span>習得 ' + x.learned + ' / ' + x.items.length + '</span><span>実キー習得 ' + physical + ' / ' + x.items.length + '</span><span>復習時期 ' + due + '件</span></div>' +
         '<button class="btn" data-field-practice="' + x.category + '">この分野を5問練習 →</button>' + skillLinks("次のおすすめ", next);
     }
-    const item = x.item, mode = practiceMode(item, false, state.os);
+    const item = x.item, mode = modeOf(item);
     return '<div class="overline">' + CATEGORIES.find(c => c.id === item.category).label + '</div><div class="detail-head"><h2>' + item.title + '</h2>' + status(item) + reviewBadge(item) + '</div><p>' + item.description + '</p>' +
       '<div class="detail-keys">' + keycaps(keysFor(item)) + stamps(item) + '</div>' +
       '<div class="map-actions"><button class="btn" data-go-practice="' + item.id + '">この操作を練習 →</button>' + favoriteButton(item) + '</div>' +
@@ -576,10 +596,11 @@
   }
   // How to answer. The choice only exists for keys the page may receive.
   function trainingControls(item) {
-    const real = practiceMode(item, state.keyboardLocked, state.os) === "physical";
+    const real = modeOf(item, state.keyboardLocked) === "physical";
     return '<div class="capture-controls">' + (real ? segmented("答え方", [["resume", "実際のキーで答える"], ["pause", "画面のキーで答える"]], state.captureEnabled ? "resume" : "pause", "capture") :
-        '<span>この操作は OS やブラウザが先に受け取るため、画面のキーで答えます。</span>') +
-      '<details><summary>キーがうまく反応しないとき</summary><p>ブラウザの機能が先に動くことがあります。画面のキーで答えるか、「自分で確認した」を選んでください。</p>' +
+        kept(item) ? '<span>Safari ではページに届かないことがあるキーなので、画面のキーで答えます。</span>' :
+        unheard(item) ? '<span>この端末では反応しなかったキーなので、画面のキーで答えます。</span>' : '<span>この操作は OS やブラウザが先に受け取るため、画面のキーで答えます。</span>') +
+      '<details><summary>キーがうまく反応しないとき</summary><p>ブラウザの機能が先に動くことがあります。画面のキーで答えるか、「自分で確認した」を選んでください。</p><button class="btn secondary small" data-view="check">反応するキーを確かめる</button>' +
       (state.keyboardLocked ? '<button class="btn secondary small" data-capture="stop">全画面練習を終了</button>' :
         lockAvailable() ? '<p>対応しているブラウザでは、全画面にすると多くのキーを受け取れます。</p><button class="btn secondary small" data-capture="lock">全画面で練習する</button>' : "") + '</details></div>';
   }
@@ -593,11 +614,16 @@
   }
   // Real modifier keys press the drawn ones, so it is clear that the page is listening.
   function showHeld(event) {
+    if (state.view === "check") {
+      const names = [event.ctrlKey && "Ctrl", event.metaKey && "⌘", event.altKey && (state.os === "mac" ? "Option" : "Alt"), event.shiftKey && "Shift"];
+      for (const cap of document.getElementById("check-slots")?.querySelectorAll("[data-cap]") || []) cap.classList.toggle("down", names.includes(cap.dataset.cap));
+      return;
+    }
     const box = document.getElementById("key-slots");
     if (event.repeat || (state.missed && event.type === "keyup")) return; // a miss stays readable until the next press
     if (!box || !activeTraining() || state.result || !state.captureEnabled) return;
     const game = state.view === "game", item = BY_ID[game ? state.gameQuestion : state.question];
-    if ((!game && state.done) || practiceMode(item, state.keyboardLocked, state.os) !== "physical") return;
+    if ((!game && state.done) || modeOf(item, state.keyboardLocked) !== "physical") return;
     const mac = state.os === "mac", hint = game ? state.gameHint : state.hint;
     const held = [event.ctrlKey && "Ctrl", event.metaKey && (mac ? "⌘" : "Win"), event.altKey && (mac ? "Option" : "Alt"), event.shiftKey && "Shift"].filter(Boolean);
     if (hint) { for (const cap of box.querySelectorAll("[data-cap]")) cap.classList.toggle("down", held.includes(cap.dataset.cap)); return; }
@@ -777,7 +803,7 @@
   function renderPractice() {
     if (state.result) return renderResult();
     const item = BY_ID[state.question] || SHORTCUTS[0];
-    const auto = state.captureEnabled && practiceMode(item, state.keyboardLocked, state.os) === "physical";
+    const auto = state.captureEnabled && modeOf(item, state.keyboardLocked) === "physical";
     const hint = state.hint || state.done, inSet = state.dailyQueue.length > 0;
     return '<h1 class="sr-only">キー練習</h1><div class="practice">' + practiceTop() + '<section class="training-panel">' + scenarioPanel() +
       '<div class="question" data-m="' + item.id + state.dailyIndex + '"><div class="training-meta"><span class="field-name">' + fieldIcon(item.category) + fieldOf(item).label + '</span>' + status(item) + '</div>' +
@@ -837,6 +863,73 @@
         '<button class="btn secondary" data-mark="game" data-m="self">自分で確認して進む</button>') +
       '</div></section><p class="notice">ブラウザが受け取りやすい操作だけを出題します。反応しないときは「自分で確認して進む」を選んでください。</p></div>';
   }
+  // Every combination this page expects to receive, once each, grouped by field.
+  function checkKeys() {
+    const seen = new Set();
+    return CATEGORIES.map(cat => ({ cat, combos: SHORTCUTS.filter(item => item.category === cat.id && practiceMode(item, false, state.os) === "physical")
+      .map(keysFor).filter(combo => !seen.has(combo) && seen.add(combo)) })).filter(group => group.combos.length);
+  }
+  const comboText = combo => combo.split("+").map(keyLabel).join(" + ");
+  function checkTarget() {
+    const all = checkKeys().flatMap(group => group.combos);
+    return all.includes(state.checkAt) ? state.checkAt : all.find(combo => !checks[state.os][combo]) || "";
+  }
+  function renderCheck() {
+    const groups = checkKeys(), all = groups.flatMap(group => group.combos), mine = checks[state.os], target = checkTarget();
+    const ok = all.filter(combo => mine[combo] === "ok").length, no = all.filter(combo => mine[combo] === "no").length, done = ok + no;
+    const last = state.checkLast && mine[state.checkLast] === "ok";
+    return heading("キーの反応を確かめる", (state.os === "mac" ? "Mac" : "Windows") + "のキーを順番に押して、このブラウザに届くかを調べます。途中でやめても続きから始められます。学習記録には入りません。") +
+      '<section class="panel check-panel" aria-label="キーの確認"><div class="check-progress"><span>' + done + ' / ' + all.length + '</span><div class="progress-track"><span style="width:' + done / all.length * 100 + '%"></span></div></div>' +
+      (target ? '<div id="check-stage" class="check-stage" tabindex="0" role="group" aria-label="' + escapeHtml(comboText(target)) + ' を押してください"><div id="check-slots" class="key-slots" data-m="' + escapeHtml(target) + '">' + caps(target.split("+")) + '</div><p>このキーを押してください</p></div>' +
+        '<div class="check-actions"><button class="btn secondary" data-check="no">反応しない</button></div>' :
+        '<div class="check-done"><h2>すべて確かめました</h2><p>届いたキーは' + ok + '個、反応しなかったキーは' + no + '個です。' + (no ? '反応しなかったキーは、練習では画面のキーで答えます。' : '') + '</p></div>') +
+      '<div class="check-note" role="status">' + (state.checkNote ? '<span>' + escapeHtml(state.checkNote) + '</span>' : '') + (last ? '<button class="text-link" data-check="undo">別の画面が開いた</button>' : '') + '</div></section>' +
+      '<section class="panel check-list"><div class="check-key"><span><i class="ok"></i>届いた <b>' + ok + '</b></span><span><i class="no"></i>反応しない <b>' + no + '</b></span><span><i></i>まだ <b>' + (all.length - done) + '</b></span></div>' +
+      groups.map(({ cat, combos }) => '<h2 class="overline">' + fieldIcon(cat.id) + cat.label + '</h2><div class="check-chips">' + combos.map(combo => '<button class="check-chip ' + (mine[combo] || "") + (combo === target ? " now" : "") + '" data-check-at="' + escapeHtml(combo) + '" aria-label="' + escapeHtml(comboText(combo)) + (mine[combo] === "ok" ? "、届いた" : mine[combo] === "no" ? "、反応しない" : "、まだ") + '">' + escapeHtml(comboText(combo)) + '</button>').join("") + '</div>').join("") +
+      '<div class="check-actions"><button class="btn secondary" data-check="copy"' + (done ? "" : " disabled") + '>結果をコピーする</button><button class="btn secondary" data-check="reset"' + (done ? "" : " disabled") + '>はじめからやり直す</button></div></section>';
+  }
+  function saveCheck(combo, value) {
+    if (value) checks[state.os][combo] = value; else delete checks[state.os][combo];
+    try { localStorage.setItem(CHECK_STORAGE, JSON.stringify({ version: 1, ...checks })); } catch { flash("この端末では確認の結果を保存できません。"); }
+  }
+  function settleCheck(value) {
+    const combo = checkTarget();
+    if (!combo) return;
+    saveCheck(combo, value); state.checkAt = ""; state.checkLast = value === "ok" ? combo : "";
+    state.checkNote = comboText(combo) + (value === "ok" ? " が届きました。" : " は、画面のキーで答える問題にします。");
+    render();
+  }
+  function checkKeydown(event) {
+    const combo = checkTarget(), tag = event.target?.tagName?.toLowerCase();
+    if (!combo || event.repeat || event.isComposing || event.keyCode === 229 || tag === "select" || tag === "input") return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (plain && ["button", "a"].includes(tag) && ["Enter", " "].includes(event.key)) return; // a focused button keeps its own keys
+    showHeld(event);
+    const item = SHORTCUTS.find(x => keysFor(x) === combo && practiceMode(x, false, state.os) === "physical");
+    if (matchesShortcut(event, item, state.os)) {
+      if (event.cancelable !== false) event.preventDefault();
+      settleCheck(event.cancelable === false ? "no" : "ok");
+    } else if (isAnswerAttempt(event)) {
+      if (event.cancelable !== false) event.preventDefault();
+      state.checkLast = ""; state.checkNote = "届いたのは " + describeKeys(event, state.os) + " です。";
+      render(); ui.play(document.getElementById("check-slots"), "shake");
+    }
+  }
+  function checkClick(action) {
+    if (action === "no") settleCheck("no");
+    else if (action === "undo" && state.checkLast) {
+      saveCheck(state.checkLast, "no"); state.checkNote = comboText(state.checkLast) + " は、画面のキーで答える問題にします。"; state.checkLast = ""; render();
+    } else if (action === "reset") {
+      if (!window.confirm("このOSのキーの確認を、はじめからやり直しますか？ 学習記録は変わりません。")) return;
+      checks[state.os] = {}; saveCheck("", ""); state.checkAt = state.checkLast = state.checkNote = ""; render();
+    } else if (action === "copy") copyCheck();
+  }
+  async function copyCheck() {
+    const all = checkKeys().flatMap(group => group.combos), pick = value => all.filter(combo => checks[state.os][combo] === value).map(comboText).join("、") || "なし";
+    const text = ["Shortcut Cat キーの反応", "学ぶOS：" + (state.os === "mac" ? "Mac" : "Windows"), "ブラウザ：" + (typeof navigator !== "undefined" && navigator.userAgent || "不明"),
+      "届いた：" + all.filter(combo => checks[state.os][combo] === "ok").length + " / " + all.length, "反応しない：" + pick("no"), "まだ：" + pick(undefined)].join("\n");
+    try { await navigator.clipboard.writeText(text); flash("結果をコピーしました。"); } catch { window.prompt?.("次の内容をコピーしてください。", text); }
+  }
   function renderGuide() {
     return heading("使い方・インストール", "リンクを開くだけで使えます。よく使うようになったら、端末に追加できます。") +
       '<section class="panel guide-intro"><div><h2>リンクを送って、すぐに始める。</h2>' +
@@ -849,7 +942,8 @@
       '<div class="panel"><span class="field-mark">' + icon("browser") + '</span><h3>学ぶOSを選ぶ</h3><p>上部のWindows / Mac切替で、学びたいOSを選びます。</p></div>' +
       '<div class="panel"><span class="field-mark">' + icon("basic") + '</span><h3>キーを押して覚える</h3><p>「今日の練習」を選びます。ブラウザがキーを検知しない場合は、答えを見て自己確認できます。</p></div>' +
       '<div class="panel"><span class="field-mark">' + icon("spark") + '</span><h3>丸を埋めていく</h3><p>答えを見ずに2回正解すると習得です。日を分けて続けると熟達になります。</p></div>' +
-      '</div><div class="section-heading"><h2>端末に追加する</h2></div>' +
+      '</div><section class="panel guide-check"><div><h3>キーの反応を確かめる</h3><p>キーを順番に押して、このブラウザで練習に使えるキーを調べます。反応しないキーは、画面のキーで答える問題に切り替わります。</p></div><button class="btn secondary" data-view="check">確かめる</button></section>' +
+      '<div class="section-heading"><h2>端末に追加する</h2></div>' +
       '<section class="panel guide-install"><div><h3>アプリとして使う</h3><p>インストールしなくても学習できます。対応ブラウザではホーム画面やデスクトップに追加できます。</p></div>' +
       (installEvent ? '<button class="btn" data-install>この端末にインストール</button>' : '') +
       '<div class="guide-devices">' +
@@ -972,7 +1066,8 @@
       edit: renderEdit,
       library: renderLibrary,
       game: renderGame,
-      guide: renderGuide
+      guide: renderGuide,
+      check: renderCheck
     })[state.view]() + (progressReadError ? '<p class="notice" role="alert">既存の学習記録を読み込めませんでした。上書きを防止しています。</p>' : "");
     // The map and the keyboard hold listeners and positions of their own, so they are always built anew.
     if (painted === scene() && !["tree", "keyboard"].includes(state.view)) ui.morph(main, html); else {
@@ -987,7 +1082,8 @@
     if (state.view === "keyboard") revealKey();
     if (state.view === "edit" && state.edit) (state.edit.done ? document.querySelector("[data-edit-next]") : document.getElementById("edit-stage"))?.focus({ preventScroll: true });
     if (state.view === "practice" && (state.done || state.result)) document.querySelector(state.result ? "[data-result]" : "[data-next]")?.focus({preventScroll:true});
-    else if (state.view === "practice" && state.captureEnabled && practiceMode(BY_ID[state.question], state.keyboardLocked, state.os) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
+    else if (state.view === "practice" && state.captureEnabled && modeOf(BY_ID[state.question], state.keyboardLocked) === "physical") document.getElementById("key-capture")?.focus({ preventScroll: true });
+    if (state.view === "check" && !document.activeElement?.closest?.("[data-check-at]")) document.getElementById("check-stage")?.focus({ preventScroll: true });
     if (state.focusAfter) { document.querySelector(state.focusAfter)?.focus({ preventScroll: true }); state.focusAfter = ""; }
   }
   function travel(direction) {
@@ -1005,9 +1101,12 @@
       state.catMotion = ""; state.catMotionToken++;
     }
     state.virtualKeys = []; state.missed = ""; state.result = null;
+    state.checkAt = state.checkNote = state.checkLast = "";
+    const opened = !state.edit && next.edit;
     Object.assign(state, next);
     state.view = view;
-    history.replaceState(null, "", "#" + view);
+    // One step back in the browser or on the phone is one screen back. Browsers may refuse a burst of steps.
+    try { history[location.hash !== "#" + view || opened ? "pushState" : "replaceState"](null, "", "#" + view); } catch {}
     if (scene() !== from) travel(step < 0 || (!step && !state.edit && !state.result) ? "back" : "forward");
     else { render(); window.scrollTo({ top: 0, behavior: "instant" }); }
   }
@@ -1152,6 +1251,8 @@
     } else if (btn.dataset.vreset) { state.virtualKeys = []; render(); }
     else if (btn.dataset.vsubmit) submitVirtual();
     else if (btn.dataset.view) setView(btn.dataset.view);
+    else if (btn.dataset.check && state.view === "check") checkClick(btn.dataset.check);
+    else if (btn.dataset.checkAt && state.view === "check") { state.checkAt = btn.dataset.checkAt; state.checkNote = state.checkLast = ""; render(); document.getElementById("check-stage")?.focus(); }
     else if (btn.hasAttribute("data-share")) shareLink();
     else if (btn.hasAttribute("data-export")) exportProgress();
     else if (btn.hasAttribute("data-install")) requestInstall();
@@ -1237,8 +1338,13 @@
   });
   window.addEventListener("hashchange", () => {
     const view = location.hash.slice(1);
-    if (VIEWS.includes(view)) setView(view);
+    if (view !== state.view && VIEWS.includes(view)) setView(view);
   });
+  window.addEventListener("popstate", () => {
+    const view = location.hash.slice(1) || "home";
+    if (VIEWS.includes(view) && (view !== state.view || state.edit || state.result)) setView(view, { edit: null });
+  });
+  history.scrollRestoration = "manual"; // every screen starts at its top
   osSelect.addEventListener("change", () => selectOS(osSelect.value));
   function stopOnLoss() {
     if (!state.keyboardLocked && !state.keyboardPending) return;
@@ -1254,6 +1360,7 @@
   document.addEventListener("keydown", event => {
     if (state.view === "keyboard" && state.osChosen) { keyboardKeydown(event); return; }
     if (state.view === "edit" && state.osChosen) { editKeydown(event); return; }
+    if (state.view === "check" && state.osChosen) { checkKeydown(event); return; }
     if (!activeTraining()) return;
     if (state.result) {
       if (event.key === "Enter" && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.target?.dataset?.result !== "again") { event.preventDefault(); setView(state.result.origin); }
@@ -1279,7 +1386,7 @@
     if (!state.captureEnabled || (typeof document.hasFocus === "function" && !document.hasFocus())) return;
     if (tag === "button" || tag === "a") return;
     const item = state.view === "practice" ? BY_ID[state.question] : BY_ID[state.gameQuestion];
-    const mode = practiceMode(item, state.keyboardLocked, state.os);
+    const mode = modeOf(item, state.keyboardLocked);
     const key = String(event.key || "").toLowerCase();
     const modified = Boolean(event.ctrlKey || event.metaKey);
     const modifierOnly = ["control","meta","shift","alt","altgraph"].includes(key);
@@ -1311,6 +1418,12 @@
     flash("Shortcut Catを追加しました。");
     if (state.view === "guide") render();
   });
+  function showUpdate(){
+    const bar=document.getElementById("update-bar");
+    if(!bar)return;
+    bar.hidden=false;
+    bar.onclick=event=>{const button=event.target.closest("button");if(button?.dataset.update==="now")location.reload();else if(button)bar.hidden=true;};
+  }
   function offlineStatus(value){
     if(state.offlineStatus===value)return;
     state.offlineStatus=value;
@@ -1319,7 +1432,14 @@
   if(typeof navigator!=="undefined" && navigator.serviceWorker && (location.protocol==="https:"||window.isSecureContext===true)){
     const worker=navigator.serviceWorker;
     const update=()=>offlineStatus(worker.controller?"ready":"checking");
-    worker.addEventListener("controllerchange",update);
+    let running=Boolean(worker.controller),looked=Date.now();
+    // A worker that replaces another one means that a newer version has just been stored.
+    worker.addEventListener("controllerchange",()=>{if(running)showUpdate();running=true;update();});
+    // An installed app can stay open for days, so look again when it comes back into view.
+    document.addEventListener("visibilitychange",()=>{
+      if(document.hidden||Date.now()-looked<3600000)return;
+      looked=Date.now();worker.getRegistration().then(x=>x?.update()).catch(()=>{});
+    });
     update();
     window.addEventListener("load",()=>{
       worker.register("./sw.js").then(()=>worker.ready).then(update).catch(()=>offlineStatus("error"));

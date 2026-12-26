@@ -1,11 +1,11 @@
 /* Shortcut Cat: minimal same-origin offline app cache. No analytics or remote data. */
 "use strict";
-const CACHE_NAME = "shortcut-cat-v017-ui-20261226";
+const CACHE_NAME = "shortcut-cat-v018-polish-20261227";
 const APP_FILES = ["./", "./index.html", "./styles.css", "./src/curriculum.js", "./src/shortcuts.js", "./src/skill-map.js", "./src/keyboard-map.js", "./src/editor.js", "./src/ui.js", "./src/app.js",
   "./app.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png",
   "./assets/cat-c08.png", "./assets/cat-c08-atlas.png", "./assets/cat-still.png", "./assets/cat-logo.png", "./assets/cat-idle.gif", "./assets/cat-blink.gif", "./assets/cat-tail.gif", "./assets/cat-walk.gif", "./assets/cat-run.gif", "./assets/cat-jump.gif", "./assets/cat-happy.gif", "./assets/cat-confused.gif", "./assets/cat-groom.gif", "./assets/cat-sleep.gif"];
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES.map(file => new Request(file, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", event => {
   event.waitUntil(Promise.all([
@@ -23,7 +23,8 @@ self.addEventListener("fetch", event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     try {
-      const response = await fetch(request);
+      // Ask the server each time, so that files of two versions are never mixed.
+      const response = await fetch(request, { cache: "no-cache" });
       if (response.ok && response.type === "basic") await cache.put(request, response.clone());
       return response;
     } catch {

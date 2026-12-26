@@ -24,6 +24,7 @@ jobs:
           node --check src/editor.js
           node --check src/ui.js
           node --check src/app.js
+          node --check tests/safari-smoke.cjs
           node --check sw.js
           node --check tests/shortcuts.test.cjs
           node --check tests/app-smoke.test.cjs
@@ -41,6 +42,10 @@ jobs:
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +53,31 @@ jobs:
           node-version: '22'
       - name: Install pinned Playwright
         run: npm install --no-save --no-package-lock playwright@1.56.1
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Browser smoke
         run: node tests/browser-smoke.cjs
+        env:
+          SMOKE_BROWSER: ${{ matrix.engine }}
+  safari:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Allow automation
+        run: sudo safaridriver --enable
+      - name: Safari smoke
+        run: node tests/safari-smoke.cjs
+        env:
+          SHOTS_DIR: shots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safari-screens
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
