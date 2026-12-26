@@ -63,7 +63,10 @@
   const icon = ui.icon;
   const checks = readChecks();
   // How a skill is answered here. A key that did not react in the key check is answered on screen.
-  const unheard = item => checks[state.os][keysFor(item)] === "no";
+  // Safari 27.2 on a Mac never passed these to the page (tests/safari-smoke.cjs), so they start on screen until the key check hears them.
+  const SAFARI_KEEPS = typeof navigator !== "undefined" && /^Apple/.test(navigator.vendor || "") ? ["⌘+O", "⌘+L", "⌘+R", "⌘+1", "⌘+2", "⌘+5", "⌘+9"] : [];
+  const kept = item => state.os === "mac" && !checks.mac[keysFor(item)] && SAFARI_KEEPS.includes(keysFor(item));
+  const unheard = item => checks[state.os][keysFor(item)] === "no" || kept(item);
   const modeOf = (item, locked = false) => !locked && unheard(item) ? "virtual" : practiceMode(item, locked, state.os);
   const gamePool = () => SHORTCUTS.filter(item => modeOf(item) === "physical");
   osSelect.value = state.os;
@@ -595,6 +598,7 @@
   function trainingControls(item) {
     const real = modeOf(item, state.keyboardLocked) === "physical";
     return '<div class="capture-controls">' + (real ? segmented("答え方", [["resume", "実際のキーで答える"], ["pause", "画面のキーで答える"]], state.captureEnabled ? "resume" : "pause", "capture") :
+        kept(item) ? '<span>Safari ではページに届かないことがあるキーなので、画面のキーで答えます。</span>' :
         unheard(item) ? '<span>この端末では反応しなかったキーなので、画面のキーで答えます。</span>' : '<span>この操作は OS やブラウザが先に受け取るため、画面のキーで答えます。</span>') +
       '<details><summary>キーがうまく反応しないとき</summary><p>ブラウザの機能が先に動くことがあります。画面のキーで答えるか、「自分で確認した」を選んでください。</p><button class="btn secondary small" data-view="check">反応するキーを確かめる</button>' +
       (state.keyboardLocked ? '<button class="btn secondary small" data-capture="stop">全画面練習を終了</button>' :

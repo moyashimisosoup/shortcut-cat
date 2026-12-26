@@ -167,7 +167,7 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await mobile.locator('[data-go-practice="new-tab"]').click();
   await mobile.locator('[data-vkey="⌘"]').click();
   await mobile.locator('[data-vkey="T"]').click();
-  const key=await mobile.locator('[data-vkey="T"]').boundingBox();assert.ok(key.width>=44&&key.height>=44);
+  const key=await mobile.locator('[data-vkey="T"]').evaluate(el=>[el.offsetWidth,el.offsetHeight]);assert.ok(Math.min(...key)>=44,key.join()); // layout size: the press animation shrinks the drawn one
   const size=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
   assert.ok(size.scroll<=size.w+1,JSON.stringify(size));
   await mobile.locator('[data-vsubmit="true"]').click();

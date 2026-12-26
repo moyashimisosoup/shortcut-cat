@@ -11,7 +11,7 @@ const editor = require("../src/editor.js");
 const uiKit = require("../src/ui.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
-function startApp(chosen = true, hash = "#home", seed = []) {
+function startApp(chosen = true, hash = "#home", seed = [], extra = {}) {
   const handlers = {};
   const storage = new Map([...(chosen ? [["shortcut-cat-os","win"]] : []), ...seed]);
   const navButtons = ["home", "tree", "practice", "library", "game"].map(view => ({
@@ -60,6 +60,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
     if (selector === ".brand") return { addEventListener: (name, fn) => { handlers["brand:" + name] = fn; } };
     return { focus() {}, classList: { remove() {} } };
   };
+  Object.assign(context, extra);
   vm.runInNewContext(script, context);
   const click = dataset => handlers["main:click"]({ target: { closest: () => ({ dataset, hasAttribute: name => name === "data-game-restart" && "gameRestart" in dataset }) } });
   const navigate = view => handlers["nav:click"]({ target: { closest: () => ({ dataset: { view } }) } });
@@ -540,6 +541,15 @@ test("a key that did not react is answered on screen, on that system only",()=>{
   const again=startApp(true,"#check",[["shortcut-cat-keycheck",JSON.stringify({win:{"Ctrl+C":"ok","Ctrl+V":"broken","x":"no"}})]]);
   assert.match(again.main.innerHTML,/<span>1 \/ \d+<\/span>/);assert.match(again.main.innerHTML,/Ctrl \+ V を押してください/);
   assert.doesNotThrow(()=>startApp(true,"#check",[["shortcut-cat-keycheck","{broken"]]));
+});
+test("keys Safari keeps on a Mac start on screen until the key check hears them",()=>{
+  const safari={navigator:{vendor:"Apple Computer, Inc."}},mac=["shortcut-cat-os","mac"];
+  const open=(id,seed,extra)=>{const ui=startApp(true,"#library",seed,extra);ui.click({goPractice:id});return ui.main.innerHTML;};
+  assert.match(open("reload",[mac],safari),/Safari ではページに届かないことがあるキー/);assert.match(open("reload",[mac],safari),/virtual-board/);
+  assert.doesNotMatch(open("copy",[mac],safari),/virtual-board/);
+  assert.doesNotMatch(open("reload",[mac]),/virtual-board/);
+  assert.doesNotMatch(open("reload",[],safari),/virtual-board/);
+  assert.doesNotMatch(open("reload",[mac,["shortcut-cat-keycheck",JSON.stringify({mac:{"⌘+R":"ok"}})]],safari),/virtual-board/);
 });
 test("every key the page expects can be checked once",()=>{
   for(const os of ["win","mac"]){

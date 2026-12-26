@@ -25,6 +25,7 @@
 - 画面の移動は `setView(view, next)` だけで行う。同じ画面の描き直しは要素を保って更新されるので、入場の動きを再生したい要素だけ `data-m` の値を変える。
 - 動きは transform と opacity だけ。300ms 前後まで。`prefers-reduced-motion` では止める。キー操作の練習を待たせる動きを足さない。
 - 指で押すもの（`pointer: coarse`）は高さ44px以上、入力欄の文字は16px以上にする（ブラウザ試験が照合する）。
+- Safari 系（`navigator.vendor` が Apple）では View Transitions を使わない。Safari 27.2 は切り替え中にページごと落ちる（2026-12-27 に Mac で確認）。画面の切り替えは必ず `ui.travel` を通す。
 - `practiceMode` を画面側で直接使わず `modeOf` を使う。キーの確認で「反応しない」とされたキーを画面入力へ回すため。
 - 見出しに意味のない英語の小見出しを付けない。選択肢には、選んだ先で何が起きるかの絵か短い一文を添える。
 

@@ -64,7 +64,11 @@ const toKey=token=>KEY[token]||(token.length===1?token.toLowerCase():token);
   console.log("keys received:",wanted.length-missed.length+"/"+wanted.length,missed.join(" | "));
   assert.deepEqual(await js("return window.failures"),[]);
   assert.equal(await js("return window.transitions"),0,"Safari must not start a view transition");
-  assert.deepEqual(missed,[]);
+  // Safari never hands these to the page, and the app asks for them on screen instead. WebDriver's Shift+Space arrives as a dead key.
+  const known=["⌘+O","⌘+L","⌘+R","⌘+1","⌘+2","⌘+5","⌘+9","Shift+Space"];
+  assert.deepEqual(missed.filter(x=>!known.includes(x.split(" (")[0])),[]);
+  await js("location.hash='library'");await click('[data-go-practice="reload"]');await wait(".virtual-board");
+  await js("location.hash='library'");await click('[data-go-practice="copy"]');await wait("#key-capture");
   console.log("Safari smoke PASS");
  }finally{
   if(base)await send("DELETE",base).catch(()=>{});
