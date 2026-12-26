@@ -6,12 +6,13 @@ const {SHORTCUTS,CATEGORIES,SCENARIOS,comboFor,practiceMode}=require("../src/sho
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const types={".html":"text/html",".js":"text/javascript",".css":"text/css",".png":"image/png",".gif":"image/gif",".webmanifest":"application/manifest+json"};
-const server=http.createServer((req,res)=>{
+const serve=(req,res)=>{
  const target=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname);
  if(target!==root&&!target.startsWith(root+path.sep)){res.writeHead(403).end();return;}
  const file=target===root?path.join(root,"index.html"):target;
  try{const data=fs.readFileSync(file);res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream"});res.end(data);}catch{res.writeHead(404).end();}
-});
+};
+const server=http.createServer(serve);
 // Screens change in the next frame, so a count is awaited, not read once.
 const count=async(locator,n)=>{for(let i=0;i<50&&await locator.count()!==n;i++)await new Promise(r=>setTimeout(r,40));assert.equal(await locator.count(),n);};
 // Keys only count once the new screen is up and its input area has the focus.
@@ -55,10 +56,11 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await page.evaluate(()=>{window.moves=[];const go=document.startViewTransition;if(go)document.startViewTransition=function(fn){window.moves.push(document.documentElement.dataset.travel);return go.call(document,fn);};});
   await page.locator('.nav-btn[data-view="library"]').click();await page.locator(".list-table").waitFor();
   await page.locator('.nav-btn[data-view="home"]').click();await page.locator(".review-panel").waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.moves),["forward","back"]);
+  const slides=await page.evaluate(()=>Boolean(document.startViewTransition)); // without it, screens change at once
+  assert.deepEqual(await page.evaluate(()=>window.moves),slides?["forward","back"]:[]);
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.locator('.nav-btn[data-view="practice"]').click();await page.locator("#key-capture").waitFor();
-  assert.equal(await page.evaluate(()=>window.moves.length),2,"no slide with reduced motion");
+  assert.equal(await page.evaluate(()=>window.moves.length),slides?2:0,"no slide with reduced motion");
   assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector(".btn")).transitionProperty),"none");
   await page.emulateMedia({reducedMotion:"no-preference"});
   const store=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win);
@@ -200,6 +202,9 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   }
   };
   const offline=async()=>{
+  // A server of its own, so that "offline" can mean that nobody answers any more.
+  const own=http.createServer(serve);await new Promise(r=>own.listen(0,"127.0.0.1",r));
+  const url="http://127.0.0.1:"+own.address().port+"/";
   const offlineContext=await browser.newContext();
   const offlinePage=await offlineContext.newPage();
   offlinePage.setDefaultTimeout(10000);offlinePage.on("pageerror",e=>errors.push(e.message));
@@ -210,7 +215,7 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await offlinePage.locator('.nav-btn[data-view="tree"]').click();
   await offlinePage.locator('.skill-view-switch [data-view="skills"]').click();
   await offlinePage.locator('[data-favorite="copy"]').click();
-  await offlineContext.setOffline(true);
+  own.close();own.closeAllConnections();
   await offlinePage.reload();
   await count(offlinePage.locator(".skill-list-row"),SHORTCUTS.length);
   await offlinePage.locator("#skill-filter").selectOption("favorite");
@@ -225,7 +230,6 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   const offlineProgress=await offlinePage.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win);
   assert.equal(offlineProgress.items.copy.correct,1);
   assert.deepEqual(offlineProgress.favorites,["copy"]);
-  await offlineContext.setOffline(false);
   await offlineContext.close();
   };
   // Every key the app expects, pressed for real and judged by the app's own key check.
@@ -247,7 +251,9 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   };
   // SMOKE_PART=desktop,phone,offline,keys runs only the named ones.
   const parts={desktop,phone,offline,keys},chosen=(process.env.SMOKE_PART||"desktop,phone,offline,keys").split(",");
-  await Promise.all(chosen.map(name=>parts[name]()));
+  const failed=(await Promise.allSettled(chosen.map(name=>parts[name]()))).flatMap((x,i)=>x.status==="rejected"?[[chosen[i],x.reason]]:[]);
+  for(const [name,reason] of failed)console.error("FAIL "+name,reason);
+  assert.equal(failed.length,0,"failed: "+failed.map(x=>x[0]).join(", "));
   assert.equal(errors.length,0,errors.join("\n"));
   console.log("Offline C08 shell + favorite + focused practice + history PASS");
   console.log(engine+" browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");

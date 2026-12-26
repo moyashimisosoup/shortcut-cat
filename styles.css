@@ -464,5 +464,6 @@ main{min-height:580px;padding:22px 0 60px;outline:none}
   .round,.help-btn{width:44px;height:44px;min-height:44px}
   .text-link{min-height:44px;padding:9px 2px}
   summary{padding:12px 0}.edit-palette summary{padding:0}
-  input,select,.os-control select,.guide-share input{font-size:16px}
+  input,select,.os-control select,.guide-share input,#import-file{font-size:16px}
+  #import-file::file-selector-button{min-height:44px}
 }
