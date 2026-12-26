@@ -49,10 +49,12 @@ const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
   await count(page.locator("#key-slots .miss"),2);
   const hint=page.locator('[data-hint="practice"]'),box=await hint.boundingBox();
   const lift=()=>hint.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m42);
-  await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();await page.waitForTimeout(150);
-  assert.ok(await lift()>=3.9,"a pressed button sinks by its edge");
-  await page.mouse.move(2,2);await page.mouse.up();await page.waitForTimeout(450);
-  assert.equal(await lift(),0,"and springs back");
+  await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();
+  // Wait for the end of each movement instead of a fixed time: a busy machine draws late.
+  const settle=async(done,what)=>{for(const end=Date.now()+5000;!done(await lift());await page.waitForTimeout(30))assert.ok(Date.now()<end,what);};
+  await settle(y=>y>=3.9,"a pressed button sinks by its edge");
+  await page.mouse.move(2,2);await page.mouse.up();
+  await settle(y=>y===0,"and springs back");
   await page.evaluate(()=>{window.moves=[];const go=document.startViewTransition;if(go)document.startViewTransition=function(fn){window.moves.push(document.documentElement.dataset.travel);return go.call(document,fn);};});
   await page.locator('.nav-btn[data-view="library"]').click();await page.locator(".list-table").waitFor();
   await page.locator('.nav-btn[data-view="home"]').click();await page.locator(".review-panel").waitFor();
