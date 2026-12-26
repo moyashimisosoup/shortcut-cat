@@ -7,6 +7,8 @@ const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
 const skillMap = require("../src/skill-map.js");
 const keyboard = require("../src/keyboard-map.js");
+const editor = require("../src/editor.js");
+const uiKit = require("../src/ui.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
 function startApp(chosen = true, hash = "#home", seed = []) {
@@ -30,6 +32,8 @@ function startApp(chosen = true, hash = "#home", seed = []) {
       ShortcutCatCore: core,
       ShortcutCatMap: skillMap,
       ShortcutCatKeyboard: keyboard,
+      ShortcutCatEditor: editor,
+      ShortcutCatUI: uiKit,
       confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
@@ -52,7 +56,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
     console
   };
   context.document.querySelector = selector => {
-    if (selector === ".main-nav") return { addEventListener: (name, fn) => { handlers["nav:" + name] = fn; } };
+    if (selector === ".topbar") return { addEventListener: (name, fn) => { handlers["nav:" + name] = fn; } };
     if (selector === ".brand") return { addEventListener: (name, fn) => { handlers["brand:" + name] = fn; } };
     return { focus() {}, classList: { remove() {} } };
   };
@@ -71,9 +75,15 @@ function startApp(chosen = true, hash = "#home", seed = []) {
   };
   return { main, storage, handlers, click, navigate, key, osSelect };
 }
+// The set ends on a summary of what was practised; Enter goes back to where it was started.
+function finishSet(ui, count) {
+  assert.match(ui.main.innerHTML, new RegExp(count + "つの操作を練習しました"));
+  assert.equal((ui.main.innerHTML.match(/--i:/g) || []).length, count);
+  assert.equal(ui.key("Enter", { ctrlKey: false }), true);
+}
 test("home renders initial learning status and all category cards", () => {
   const ui = startApp();
-  assert.match(ui.main.innerHTML, /ショートカットを、/);
+  assert.match(ui.main.innerHTML, /今日の練習/);
   assert.match(ui.main.innerHTML, /基本操作/);
   assert.match(ui.main.innerHTML, /ファイル管理/);
 });
@@ -98,6 +108,7 @@ test("keyboard view shows a key's skills, follows real presses and practices one
   const n = Math.min(5, core.SHORTCUTS.filter(x => x.win.split("+").includes("T")).length);
   assert.ok(ui.main.innerHTML.includes("キー別の練習 1 / " + n));
   for (let i = 0; i < n; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  finishSet(ui, n);
   assert.match(ui.main.innerHTML, /キーボードの地図/);
 });
 test("a learned key turns full, and the key layout is remembered", () => {
@@ -170,6 +181,7 @@ test("a field card opens its place on the map and starts a five-question set", (
   ui.click({ fieldPractice: "cursor" });
   assert.match(ui.main.innerHTML, /分野の練習 1 \/ 5/);
   for (let i = 0; i < 5; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  finishSet(ui, 5);
   assert.match(ui.main.innerHTML, /学びの地図/);
   assert.equal(Object.keys(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.items).length, 5);
 });
@@ -279,8 +291,8 @@ test("virtual answer controls include modifiers, all letters and special keys",(
 });
 test("answer triggers a visible one-shot motion class",()=>{
   const ui=startApp();ui.click({goPractice:"copy"});
-  ui.key("x");assert.match(ui.main.innerHTML,/motion-confused/);
-  ui.key("c");assert.match(ui.main.innerHTML,/motion-happy/);
+  ui.key("x");assert.match(ui.main.innerHTML,/c08-confused/);
+  ui.key("c");assert.match(ui.main.innerHTML,/c08-happy/);
 });
 
 test("OS history is isolated, switching resets CAT RUN, and reload preserves each OS",()=>{
@@ -353,9 +365,37 @@ test("v2 backup restores both profiles and selection",async()=>{
   assert.match(ui.main.innerHTML,/Mac の習得状況/);
 });
 
+test("the summary shows progress, ignores answers and can repeat the same set",()=>{
+ const ui=startApp(true,"#skills");ui.click({favorite:"copy"});ui.handlers["main:change"]({target:{id:"skill-filter",value:"favorite"}});
+ ui.click({focused:"start"});ui.key("x");ui.key("c");ui.key("Enter",{ctrlKey:false});
+ assert.match(ui.main.innerHTML,/習得まで2回中1回/);assert.match(ui.main.innerHTML,/--i:0" class="up"/);
+ const before=ui.storage.get("shortcut-cat-v2");
+ assert.equal(ui.key("c"),false);assert.equal(ui.key("Enter",{ctrlKey:false,repeat:true}),false);
+ assert.equal(ui.storage.get("shortcut-cat-v2"),before);
+ ui.click({result:"again"});assert.match(ui.main.innerHTML,/集中練習 1 \/ 1/);
+ ui.key("c");ui.key("Enter",{ctrlKey:false});
+ assert.match(ui.main.innerHTML,/1つを新しく習得しました/);
+ ui.click({result:"back"});assert.match(ui.main.innerHTML,/スキル一覧/);
+});
+test("leaving the summary or a set never carries it into free practice",()=>{
+ const ui=startApp();ui.click({daily:"start"});
+ for(let i=0;i<5;i++){ui.click({mark:"practice"});ui.key("Enter",{ctrlKey:false});}
+ ui.navigate("practice");
+ assert.doesNotMatch(ui.main.innerHTML,/つの操作を練習しました|今日の練習 /);
+ assert.match(ui.main.innerHTML,/keycap ask/);assert.doesNotMatch(ui.main.innerHTML,/feedback success/);
+ ui.click({practiceField:"files"});
+ assert.match(ui.main.innerHTML,/data-practice-field="files" aria-pressed="true"/);
+});
+test("a missed answer shows the pressed keys, and the hint replaces them",()=>{
+ const ui=startApp();ui.click({goPractice:"copy"});ui.key("x");
+ assert.match(ui.main.innerHTML,/keycap miss" data-cap="X"/);
+ ui.click({hint:"practice"});
+ assert.doesNotMatch(ui.main.innerHTML,/keycap miss/);assert.match(ui.main.innerHTML,/data-cap="C"/);
+});
 test("daily session has five distinct questions and returns home",()=>{
  const ui=startApp();assert.match(ui.main.innerHTML,/5問を練習する/);ui.click({daily:"start"});
  for(let i=1;i<=5;i++){assert.match(ui.main.innerHTML,new RegExp("今日の練習 "+i+" / 5"));ui.click({mark:"practice"});if(i===5)assert.match(ui.main.innerHTML,/練習を終える/);ui.key("Enter",{ctrlKey:false});}
+ finishSet(ui,5);
  assert.match(ui.main.innerHTML,/Windows の習得状況/);
  assert.equal(Object.keys(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.items).length,5);
 });
@@ -409,6 +449,7 @@ test("favorites are OS isolated and survive reload; focused practice returns to 
  ui.click({focused:"start"});
  assert.match(ui.main.innerHTML,/集中練習 1 \/ 1/);
  ui.key("c");ui.key("Enter",{ctrlKey:false});
+ finishSet(ui,1);
  assert.match(ui.main.innerHTML,/スキル一覧/);
  assert.equal((ui.main.innerHTML.match(/data-skill-id=/g)||[]).length,1);
  const saved=JSON.parse(ui.storage.get("shortcut-cat-v2"));
@@ -439,4 +480,42 @@ test("leaving a scenario before completion retains answers but never counts comp
  const ui=startApp(true,"#scenarios");ui.click({scenario:"move-note"});ui.click({mark:"practice"});
  ui.click({view:"scenarios"});const p=JSON.parse(ui.storage.get("shortcut-cat-v2")).win;
  assert.equal(p.items["select-all"].manual,1);assert.equal(p.scenarioRuns,undefined);
+});
+
+const plain={ctrlKey:false,code:""};
+const saved=ui=>JSON.parse(ui.storage.get("shortcut-cat-v2"));
+test("an editing challenge accepts free keys, counts moves and records apart from skills",()=>{
+  const ui=startApp(true,"#edit");
+  assert.equal((ui.main.innerHTML.match(/class="edit-card/g)||[]).length,editor.CHALLENGES.length);
+  ui.click({edit:"pick-word"});
+  assert.match(ui.main.innerHTML,/カーソル：1行目の先頭/);
+  assert.equal(ui.key("s"),true);assert.match(ui.main.innerHTML,/ここでは使いません/);
+  assert.equal(ui.key("ArrowLeft",plain),true);assert.match(ui.main.innerHTML,/何も変わりませんでした/);assert.match(ui.main.innerHTML,/<b>0手/);
+  ui.key("ArrowRight",{code:""});ui.key("ArrowRight",{code:"",shiftKey:true});
+  assert.match(ui.main.innerHTML,/できました/);assert.match(ui.main.innerHTML,/2手で仕上げました。目安どおり/);
+  const p=saved(ui);
+  assert.deepEqual({...p.win.editRuns["pick-word"],lastDay:""},{runs:1,physical:1,best:2,lastDay:""});
+  assert.deepEqual(p.win.items,{});assert.equal(p.mac.editRuns,undefined);
+  ui.key("Enter",plain);assert.match(ui.main.innerHTML,/重なった単語を消す/);
+});
+test("looking at the sample or using on-screen buttons is not a keyboard-only result",()=>{
+  const ui=startApp(true,"#edit");
+  ui.click({edit:"clear-line"});ui.click({editHint:"true"});assert.match(ui.main.innerHTML,/手順の例/);
+  ui.key("End",{...plain,shiftKey:true});ui.key("Backspace",plain);
+  let r=saved(ui).win.editRuns["clear-line"];assert.equal(r.physical,0);assert.equal(r.best,0);
+  ui.click({editRestart:"true"});assert.doesNotMatch(ui.main.innerHTML,/手順の例<\/h2>/);
+  ui.click({editOp:"select-line-end"});ui.click({editOp:"backspace"});
+  r=saved(ui).win.editRuns["clear-line"];assert.equal(r.runs,2);assert.equal(r.physical,0);assert.equal(r.best,2);
+});
+test("changing the system restarts the challenge, and leaving it frees the keys",()=>{
+  const ui=startApp(true,"#edit");
+  ui.click({edit:"paste-end"});ui.key("End",plain);assert.match(ui.main.innerHTML,/<b>1手/);
+  ui.osSelect.value="mac";ui.handlers["os:change"]();assert.match(ui.main.innerHTML,/<b>0手/);
+  ui.key("ArrowRight",{...plain,metaKey:true});ui.key("v",{ctrlKey:false,metaKey:true});
+  assert.equal(saved(ui).mac.editRuns["paste-end"].best,2);
+  ui.navigate("home");assert.equal(ui.key("End",plain),false);
+});
+test("a skill on the map links to the challenges that use it",()=>{
+  const ui=startApp(true,"#tree");ui.click({node:"copy"});
+  assert.match(ui.main.innerHTML,/data-edit="copy-line"/);
 });

@@ -11,14 +11,21 @@ const server=http.createServer((req,res)=>{
  const file=target===root?path.join(root,"index.html"):target;
  try{const data=fs.readFileSync(file);res.writeHead(200,{"Content-Type":types[path.extname(file)]||"application/octet-stream"});res.end(data);}catch{res.writeHead(404).end();}
 });
+// Screens change in the next frame, so a count is awaited, not read once.
+const count=async(locator,n)=>{for(let i=0;i<50&&await locator.count()!==n;i++)await new Promise(r=>setTimeout(r,40));assert.equal(await locator.count(),n);};
+// Keys only count once the new screen is up and its input area has the focus.
+const ready=(page,id="key-capture")=>page.locator("#"+id+":focus").waitFor();
 (async()=>{
  await new Promise(r=>server.listen(0,"127.0.0.1",r));
  const url="http://127.0.0.1:"+server.address().port+"/";
  let browser;
  try{
   browser=await chromium.launch({headless:true,channel:process.env.SMOKE_CHANNEL||undefined});
+  // Three visitors who share nothing but the browser, so they can go at the same time.
+  const errors=[];
+  const desktop=async()=>{
   const page=await browser.newPage({viewport:{width:1120,height:800}});
-  const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(10000);page.on("pageerror",e=>errors.push(e.message));
   await page.goto(url+"#practice");
   await page.locator('[data-os-choice="win"]').click();
   await page.locator("#key-capture").waitFor();
@@ -26,12 +33,33 @@ const server=http.createServer((req,res)=>{
   // The happy pose lasts 850 ms, so start watching before the key press.
   await Promise.all([page.locator(".c08-happy").waitFor(),page.keyboard.press("Control+c")]);
   await page.locator(".feedback.success").waitFor();
+  // The cat element is replaced when the pose ends. Measure the settled one, never a detached one.
+  await page.locator(".practice-cat.c08-idle").waitFor();
   const cat=await page.locator(".practice-cat").evaluate(el=>({w:el.offsetWidth,h:el.offsetHeight,background:getComputedStyle(el).backgroundImage}));
   assert.equal(cat.w,cat.h);assert.match(cat.background,/cat-c08-atlas.png/);
-  await page.locator(".practice-cat.c08-idle").waitFor();
   await page.keyboard.press("Enter");
   await page.locator('[data-hint="practice"]').waitFor();
-  assert.equal(await page.locator('[data-next="practice"]').count(),0);
+  await count(page.locator('[data-next="practice"]'),0);
+  const slot=page.locator("#key-slots .keycap.down");
+  await page.keyboard.down("Control");await count(slot,1);assert.equal(await slot.innerText(),"Ctrl");
+  await page.keyboard.up("Control");await count(slot,0);
+  await page.keyboard.down("Control");await page.keyboard.press("j");await page.keyboard.up("Control");
+  await count(page.locator("#key-slots .miss"),2);
+  const hint=page.locator('[data-hint="practice"]'),box=await hint.boundingBox();
+  const lift=()=>hint.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m42);
+  await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();await page.waitForTimeout(150);
+  assert.ok(await lift()>=3.9,"a pressed button sinks by its edge");
+  await page.mouse.move(2,2);await page.mouse.up();await page.waitForTimeout(450);
+  assert.equal(await lift(),0,"and springs back");
+  await page.evaluate(()=>{window.moves=[];const go=document.startViewTransition;if(go)document.startViewTransition=function(fn){window.moves.push(document.documentElement.dataset.travel);return go.call(document,fn);};});
+  await page.locator('.nav-btn[data-view="library"]').click();await page.locator(".list-table").waitFor();
+  await page.locator('.nav-btn[data-view="home"]').click();await page.locator(".review-panel").waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.moves),["forward","back"]);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.locator('.nav-btn[data-view="practice"]').click();await page.locator("#key-capture").waitFor();
+  assert.equal(await page.evaluate(()=>window.moves.length),2,"no slide with reduced motion");
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector(".btn")).transitionProperty),"none");
+  await page.emulateMedia({reducedMotion:"no-preference"});
   const store=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win);
   assert.equal(store.items.copy.correct,1);
   await page.goto(url+"#library");
@@ -45,7 +73,7 @@ const server=http.createServer((req,res)=>{
   await page.goto(url+"#home");
   await page.locator("h2",{hasText:"Mac の習得状況"}).waitFor();
   await page.goto(url+"#library");
-  await page.locator('[data-go-practice="copy"]').click();
+  await page.locator('[data-go-practice="copy"]').click();await ready(page);
   await page.keyboard.press("Meta+c");
   await page.locator(".feedback.success").waitFor();
   const both=await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")));
@@ -56,14 +84,16 @@ const server=http.createServer((req,res)=>{
   await page.goto(url+"#home");
   await page.locator(".review-panel [data-daily]").click();
   for(let i=1;i<=5;i++){
-    assert.match(await page.locator(".daily-position").innerText(),new RegExp(i+" / 5"));
+    await page.locator(".daily-position",{hasText:i+" / 5"}).waitFor();
     await page.locator('[data-mark="practice"]').click();
     await page.keyboard.press("Enter");
   }
+  await count(page.locator(".result-list li"),5);
+  await page.keyboard.press("Enter");
   await page.locator(".review-panel").waitFor();
   await page.goto(url+"#tree");
   await page.locator(".skill-evidence").waitFor();
-  assert.equal(await page.locator(".map-node").count(),SHORTCUTS.length+CATEGORIES.length+SCENARIOS.length);
+  await count(page.locator(".map-node"),SHORTCUTS.length+CATEGORIES.length+SCENARIOS.length);
   const onNode=id=>page.locator('.map-node[data-node="'+id+'"]');
   const inside=await onNode("copy").evaluate(el=>{const a=el.getBoundingClientRect(),b=el.closest(".map-view").getBoundingClientRect();return a.left>=b.left&&a.right<=b.right&&a.top>=b.top&&a.bottom<=b.bottom;});
   assert.ok(inside,"selected skill starts inside the visible map");
@@ -76,30 +106,49 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),"V");
   await page.keyboard.press("t");
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),"T");
-  assert.equal(await page.locator("#key-panel .kb-skill").count(),SHORTCUTS.filter(x=>x.mac.split("+").includes("T")).length);
+  await count(page.locator("#key-panel .kb-skill"),SHORTCUTS.filter(x=>x.mac.split("+").includes("T")).length);
   await page.locator('[data-key-layout="us"]').click();
   assert.ok(await page.evaluate(()=>[...document.querySelectorAll(".kb-cap")].every(cap=>{const a=cap.getBoundingClientRect(),r=document.createRange();return [...cap.querySelectorAll("b,small")].every(el=>{r.selectNodeContents(el);const b=r.getBoundingClientRect();return b.left>=a.left&&b.right<=a.right&&b.top>=a.top&&b.bottom<=a.bottom;});})),"key labels fit");
   await page.locator('.skill-view-switch [data-view="skills"]').click();
-  assert.equal(await page.locator(".skill-list-row").count(),SHORTCUTS.length);
+  await count(page.locator(".skill-list-row"),SHORTCUTS.length);
   await page.locator("#skill-category").selectOption("browser");
-  assert.equal(await page.locator(".skill-list-row").count(),SHORTCUTS.filter(x=>x.category==="browser").length);
+  await count(page.locator(".skill-list-row"),SHORTCUTS.filter(x=>x.category==="browser").length);
   await page.locator("[data-skill-reset]").click();
   await page.locator("#skill-query").fill("⌘+C");
-  assert.equal(await page.locator(".skill-list-row").count(),1);
+  await count(page.locator(".skill-list-row"),1);
   await page.locator('[data-skill-detail="copy"]').click();
-  assert.match(await page.locator(".skill-detail h2").innerText(),/コピー/);
+  await page.locator(".skill-detail h2",{hasText:"コピー"}).waitFor();
   await page.locator('.skill-view-switch [data-view="skills"]').click();
   await page.locator("[data-skill-reset]").click();
   await page.locator('[data-favorite="copy"]').click();
   await page.locator("#skill-filter").selectOption("favorite");
-  assert.equal(await page.locator(".skill-list-row").count(),1);
+  await count(page.locator(".skill-list-row"),1);
   await page.locator('[data-focused="start"]').click();
-  assert.match(await page.locator(".daily-position").innerText(),/集中練習 1 \/ 1/);
+  await page.locator(".daily-position",{hasText:"集中練習 1 / 1"}).waitFor();
   await page.locator('[data-mark="practice"]').click();
   await page.keyboard.press("Enter");
+  await page.locator(".result").waitFor();
+  await page.keyboard.press("Enter");
   await page.locator(".focused-controls").waitFor();
-  assert.equal(await page.locator(".skill-list-row").count(),1);
+  await count(page.locator(".skill-list-row"),1);
+  await page.goto(url+"#scenarios");
+  await page.locator('[data-scenario="duplicate-note"]').click();await ready(page);
+  await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+c");await page.locator(".scenario-buffer").waitFor();
+  await page.keyboard.press("Enter");await page.keyboard.press("Meta+v");
+  await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
+  await page.keyboard.press("Enter");await page.locator(".result h1",{hasText:"ができました"}).waitFor();
+  await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
+  await page.goto(url+"#edit");await page.locator('[data-edit="move-first"]').click();await ready(page,"edit-stage");
+  for(const k of ["Meta+Shift+ArrowRight","Meta+x","Meta+ArrowDown","Meta+v"])await page.keyboard.press(k);
+  await page.locator("#edit-status.success").waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.editRuns["move-first"].best),4);
+  await page.keyboard.press("Enter");await page.locator("h1",{hasText:"題名をいちばん上へ移す"}).waitFor();
+  };
+  const phone=async()=>{
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  mobile.setDefaultTimeout(10000);mobile.on("pageerror",e=>errors.push(e.message));
   await mobile.goto(url+"#library");
   await mobile.locator('[data-os-choice="mac"]').click();
   await mobile.locator('[data-go-practice="new-tab"]').click();
@@ -115,27 +164,28 @@ const server=http.createServer((req,res)=>{
   const treeWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
   assert.ok(treeWidth.s<=treeWidth.w+1,JSON.stringify(treeWidth));
   await mobile.locator('.skill-view-switch [data-view="skills"]').click();
-  assert.equal(await mobile.locator(".skill-list-row").count(),SHORTCUTS.length);
+  await count(mobile.locator(".skill-list-row"),SHORTCUTS.length);
   const listWidth=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth}));
   assert.ok(listWidth.s<=listWidth.w+1,JSON.stringify(listWidth));
   await mobile.locator("#skill-filter").selectOption("new");
-  assert.equal(await mobile.locator(".skill-list-row").count(),SHORTCUTS.length-1);
+  await count(mobile.locator(".skill-list-row"),SHORTCUTS.length-1);
   await mobile.locator('[data-skill-id="copy"] [data-go-practice]').click();
   await mobile.locator(".training-panel").waitFor();
   await mobile.goto(url+"#keyboard");
   await mobile.locator('[data-key="A"]').click();
   const board=await mobile.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth,key:document.querySelector('[data-key="A"]').getBoundingClientRect().width}));
   assert.ok(board.s<=board.w+1&&board.key>=44,JSON.stringify(board));
-  await page.goto(url+"#scenarios");
-  await page.locator('[data-scenario="duplicate-note"]').click();
-  await page.keyboard.press("Meta+a");await page.locator(".scenario-selected").waitFor();
-  await page.keyboard.press("Enter");await page.keyboard.press("Meta+c");await page.locator(".scenario-buffer").waitFor();
-  await page.keyboard.press("Enter");await page.keyboard.press("Meta+v");
-  await page.locator(".scenario-note").getByText("複製できました。元のメモも残っています。").waitFor();
-  await page.keyboard.press("Enter");await page.locator(".scenario-grid").waitFor();
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).mac.scenarioRuns["duplicate-note"].physical),1);
+  await mobile.goto(url+"#edit");await mobile.locator('[data-edit="clear-line"]').click();await ready(mobile,"edit-stage");
+  if(!await mobile.locator(".edit-palette[open]").count())await mobile.locator(".edit-palette summary").click();
+  await mobile.locator('[data-edit-op="select-line-end"]').click();await mobile.locator('[data-edit-op="backspace"]').click();
+  await mobile.locator("#edit-status.success").waitFor();
+  const play=await mobile.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
+  assert.ok(play[0]<=play[1]+1,play.join("/"));
+  };
+  const offline=async()=>{
   const offlineContext=await browser.newContext();
   const offlinePage=await offlineContext.newPage();
+  offlinePage.setDefaultTimeout(10000);offlinePage.on("pageerror",e=>errors.push(e.message));
   await offlinePage.goto(url+"#guide");
   await offlinePage.locator('[data-os-choice="win"]').click();
   await offlinePage.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
@@ -145,12 +195,14 @@ const server=http.createServer((req,res)=>{
   await offlinePage.locator('[data-favorite="copy"]').click();
   await offlineContext.setOffline(true);
   await offlinePage.reload();
-  assert.equal(await offlinePage.locator(".skill-list-row").count(),SHORTCUTS.length);
+  await count(offlinePage.locator(".skill-list-row"),SHORTCUTS.length);
   await offlinePage.locator("#skill-filter").selectOption("favorite");
-  assert.equal(await offlinePage.locator(".skill-list-row").count(),1);
-  await offlinePage.locator('[data-focused="start"]').click();
+  await count(offlinePage.locator(".skill-list-row"),1);
+  await offlinePage.locator('[data-focused="start"]').click();await ready(offlinePage);
   await offlinePage.keyboard.press("Control+c");
   await offlinePage.locator(".feedback.success").waitFor();
+  await offlinePage.keyboard.press("Enter");
+  await offlinePage.locator(".result").waitFor();
   await offlinePage.keyboard.press("Enter");
   await offlinePage.locator(".focused-controls").waitFor();
   const offlineProgress=await offlinePage.evaluate(()=>JSON.parse(localStorage.getItem("shortcut-cat-v2")).win);
@@ -158,7 +210,13 @@ const server=http.createServer((req,res)=>{
   assert.deepEqual(offlineProgress.favorites,["copy"]);
   await offlineContext.setOffline(false);
   await offlineContext.close();
+  };
+  await Promise.all([desktop(),phone(),offline()]);
+  assert.equal(errors.length,0,errors.join("\n"));
   console.log("Offline C08 shell + favorite + focused practice + history PASS");
   console.log("Chromium browser smoke: onboarding, normal Ctrl+C, Enter, single-shot C08, virtual input, 390px touch layout PASS");
- }finally{if(browser)await browser.close();server.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+ }finally{// Edge can take 15 s to shut down. Playwright ends the browser it started when this process exits.
+  if(browser)await Promise.race([browser.close(),new Promise(r=>setTimeout(r,3000))]);
+  server.close();server.closeAllConnections();
+ }
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>process.exit());

@@ -17,6 +17,8 @@
   <script src="./src/shortcuts.js" defer></script>
   <script src="./src/skill-map.js" defer></script>
   <script src="./src/keyboard-map.js" defer></script>
+  <script src="./src/editor.js" defer></script>
+  <script src="./src/ui.js" defer></script>
   <script src="./src/app.js" defer></script>
 </head>
 <body>
@@ -24,30 +26,30 @@
     <header class="topbar">
       <a href="#home" class="brand" aria-label="Shortcut Cat ホーム">
         <img class="brand-cat" src="./assets/cat-c08.png" alt="" width="48" height="48">
-        <span>SHORTCUT <strong>CAT</strong><small>キーボードを、もっと自由に。</small></span>
+        <span>SHORTCUT <strong>CAT</strong></span>
       </a>
+      <nav class="main-nav" aria-label="主な画面">
+        <span class="nav-glow" aria-hidden="true"></span>
+        <button type="button" class="nav-btn active" data-view="home"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v7a2 2 0 0 1-2 2h-3v-6H9v6H6a2 2 0 0 1-2-2z"/></svg><span>ホーム</span></button>
+        <button type="button" class="nav-btn" data-view="tree"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="19" r="2.5"/><circle cx="5" cy="7" r="2.5"/><circle cx="19" cy="7" r="2.5"/><circle cx="12" cy="5" r="2.5"/><path d="M12 16.5V7.5M10.5 17L6 9.3M13.5 17L18 9.3"/></svg><span>スキル</span></button>
+        <button type="button" class="nav-btn" data-view="practice"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="14" rx="3"/><path d="M4 15v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2M9 11h6"/></svg><span>キー練習</span></button>
+        <button type="button" class="nav-btn" data-view="scenarios"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="13" width="8" height="7" rx="2"/><path d="M14 7.5h3a2 2 0 0 1 2 2V13M17 11l2 2 2-2"/></svg><span>模擬作業</span></button>
+        <button type="button" class="nav-btn" data-view="library"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/></svg><span>辞典</span></button>
+      </nav>
       <div class="topbar-right">
-        <label class="os-control" for="os-switch"><span>学習するOS</span>
+        <label class="os-control" for="os-switch"><span class="sr-only">学習するOS</span>
           <select id="os-switch"><option value="win">Windows</option><option value="mac">Mac</option></select>
         </label>
-        <span class="version">APP-032 / v0.15</span>
+        <button type="button" class="nav-btn help-btn round" data-view="guide" aria-label="使い方・インストール" title="使い方・インストール">?</button>
       </div>
     </header>
-    <nav class="main-nav" aria-label="主な画面">
-      <button type="button" class="nav-btn active" data-view="home">ホーム</button>
-      <button type="button" class="nav-btn" data-view="tree">スキル</button>
-      <button type="button" class="nav-btn" data-view="practice">キー練習</button>
-      <button type="button" class="nav-btn" data-view="scenarios">模擬作業</button>
-      <button type="button" class="nav-btn" data-view="library">ショートカット辞典</button>
-      <button type="button" class="nav-btn" data-view="game">CAT RUN <span aria-hidden="true">↗</span></button>
-      <button type="button" class="nav-btn" data-view="guide">使い方・インストール</button>
-    </nav>
     <main id="app-content" tabindex="-1">
       <section class="loading"><h1>Shortcut Cat</h1><p>学習画面を読み込んでいます。</p></section>
     </main>
     <footer class="footer">
-      <span>SHORTCUT CAT <span aria-hidden="true">·</span> 小さな一歩を、毎日。</span>
+      <span>SHORTCUT CAT</span>
       <span>学習記録はこの端末内だけに保存されます。</span>
+      <span class="version">APP-032 / v0.17</span>
     </footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
