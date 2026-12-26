@@ -60,13 +60,14 @@ test("GitHub Pages workflow stages only runtime assets", () => {
   assert.match(yml, /_site/);
 });
 
-test("mobile skill tree nodes allow labels to wrap without card overflow", () => {
-  const css = text("styles.css");
-  assert.match(css, /\.skill-tier-nodes \.skill-card\{[^}]*min-width:0/);
-  assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*max-width:100%/);
-  assert.match(css, /\.skill-tier-nodes \.badge\{[^}]*overflow-wrap:anywhere/);
+test("every script the page loads is also cached offline and published", () => {
+  const scripts = [...text("index.html").matchAll(/<script src="\.\/([^"]+)"/g)].map(m => m[1]);
+  assert.ok(scripts.length >= 4);
+  for (const file of scripts) {
+    assert.ok(text("sw.js").includes('"./' + file + '"'), "not cached: " + file);
+    assert.ok(text(".github/workflows/pages.yml").includes(file), "not published: " + file);
+  }
 });
-
 test("cat raster assets: 48px PNGs and 106 correctly structured GIF frames", () => {
   for(const name of ["still","logo"]){
     const b=get("assets/cat-"+name+".png");

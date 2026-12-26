@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const core = require("../src/shortcuts.js");
+const skillMap = require("../src/skill-map.js");
 const script = fs.readFileSync(path.join(__dirname, "../src/app.js"), "utf8");
 
 function startApp(chosen = true, hash = "#home", seed = []) {
@@ -26,6 +27,7 @@ function startApp(chosen = true, hash = "#home", seed = []) {
   const context = {
     window: {
       ShortcutCatCore: core,
+      ShortcutCatMap: skillMap,
       confirm() { return true; },
       scrollTo() {},
       clearTimeout() {},
@@ -80,7 +82,7 @@ test("skill tree and dictionary render from navigation", () => {
   assert.match(ui.main.innerHTML, /コピーする/);
   ui.navigate("library");
   assert.match(ui.main.innerHTML, /ショートカット辞典/);
-  assert.match(ui.main.innerHTML, /30 件表示/);
+  assert.match(ui.main.innerHTML, new RegExp(core.SHORTCUTS.length + " 件表示"));
 });
 test("practice records a correct keyboard input and next button", () => {
   const ui = startApp();
@@ -124,13 +126,61 @@ test("getting started guide provides simple sharing and device install instructi
   assert.match(ui.main.innerHTML, /ホーム画面に追加/);
 });
 
-test("tree shows connecting tiers rather than an unstructured card grid", () => {
+test("map draws every skill, field and simulated task once, with lines and open entrances", () => {
   const view = startApp();
   view.navigate("tree");
-  assert.match(view.main.innerHTML, /tree-layers/);
-  assert.match(view.main.innerHTML, /tree-connector/);
-  assert.match(view.main.innerHTML, /tier-2/);
-  assert.match(view.main.innerHTML, /順番は自由/);
+  const html = view.main.innerHTML, count = pattern => (html.match(pattern) || []).length;
+  assert.equal(count(/class="map-node skill/g), core.SHORTCUTS.length);
+  assert.equal(count(/class="map-node hub/g), core.CATEGORIES.length);
+  assert.equal(count(/class="map-node scenario/g), core.SCENARIOS.length);
+  assert.equal(count(/class="map-node skill lv0 open/g), core.SHORTCUTS.filter(x => !x.requires.length).length);
+  assert.match(html, /map-line path/);
+  assert.match(html, /順番は自由/);
+});
+test("a field card opens its place on the map and starts a five-question set", () => {
+  const ui = startApp();
+  ui.click({ category: "cursor" });
+  assert.match(ui.main.innerHTML, /<h2>カーソルと選択<\/h2>/);
+  ui.click({ fieldPractice: "cursor" });
+  assert.match(ui.main.innerHTML, /分野の練習 1 \/ 5/);
+  for (let i = 0; i < 5; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  assert.match(ui.main.innerHTML, /学びの地図/);
+  assert.equal(Object.keys(JSON.parse(ui.storage.get("shortcut-cat-v2")).win.items).length, 5);
+});
+test("a wrong answer names the pressed keys, and learning a skill suggests what follows", () => {
+  const ui = startApp();
+  for (let i = 0; i < 2; i++) {
+    ui.click({ goPractice: "copy" });
+    if (!i) { ui.key("x"); assert.match(ui.main.innerHTML, /押したキーは Ctrl \+ X です/); }
+    ui.key("c");
+  }
+  assert.match(ui.main.innerHTML, /スキルを習得しました/);
+  assert.match(ui.main.innerHTML, /「貼り付ける」「切り取る」/);
+});
+test("a hinted question comes back once at the end of the set", () => {
+  const ui = startApp();
+  ui.click({ daily: "start" });
+  ui.click({ hint: "practice" }); ui.key("c");
+  assert.match(ui.main.innerHTML, /今日の練習 1 \/ 6/);
+  assert.match(ui.main.innerHTML, /最後にもう一度出題します/);
+  assert.match(ui.main.innerHTML, /答えを見ずにあと2回正解すると習得です/);
+  ui.key("Enter", { ctrlKey: false });
+  for (let i = 2; i <= 5; i++) { ui.click({ mark: "practice" }); ui.key("Enter", { ctrlKey: false }); }
+  assert.match(ui.main.innerHTML, /今日の練習 6 \/ 6/);
+  assert.match(ui.main.innerHTML, /コピーする/);
+  ui.click({ hint: "practice" }); ui.key("c");
+  assert.match(ui.main.innerHTML, /今日の練習 6 \/ 6/);
+});
+test("keys without Ctrl are judged too, on each OS's own keyboard", () => {
+  const ui = startApp();
+  ui.click({ goPractice: "rename" });
+  ui.key("F2", { ctrlKey: false, code: "F2" });
+  ui.osSelect.value = "mac"; ui.handlers["os:change"]();
+  ui.click({ goPractice: "trash" });
+  ui.key("Backspace", { ctrlKey: false, metaKey: true, code: "Backspace" });
+  const saved = JSON.parse(ui.storage.get("shortcut-cat-v2"));
+  assert.equal(saved.win.items.rename.correct, 1);
+  assert.equal(saved.mac.items.trash.correct, 1);
 });
 test("onboarding includes local-only progress backup and import", () => {
   const view = startApp();
@@ -302,20 +352,19 @@ test("tree separates mixed evidence from physical and shows review cues",()=>{
  for(const [k,d] of [["virtual","2026-12-10"],["manual","2026-12-10"],["manual","2026-12-11"],["virtual","2026-12-11"],["manual","2026-12-12"]])p=core.record(p,"copy",k,d);
  const ui=startApp(true,"#tree",[["shortcut-cat-v2",JSON.stringify({version:2,win:p,mac:core.initialProgress(),legacy:core.initialProgress()})]]);
  assert.match(ui.main.innerHTML,/画面・自己確認で熟達/);
- assert.match(ui.main.innerHTML,/実キー習得 1 \/ 6/);
+ assert.match(ui.main.innerHTML,/✓ 実キーで|画面・自己確認の合計/);
  assert.match(ui.main.innerHTML,/回答方法別の記録/);
  assert.match(ui.main.innerHTML,/復習時期/);
  ui.osSelect.value="mac";ui.handlers["os:change"]();
- assert.match(ui.main.innerHTML,/実キー習得 0 \/ 6/);
  assert.doesNotMatch(ui.main.innerHTML,/画面・自己確認で熟達/);
 });
 
-test("skill list supports 30 operations, filters, reset and tree detail",()=>{
+test("skill list supports all operations, filters, reset and tree detail",()=>{
  const ui=startApp(true,"#skills");const count=()=> (ui.main.innerHTML.match(/data-skill-id=/g)||[]).length;
- assert.match(ui.main.innerHTML,/スキル一覧/);assert.equal(count(),30);
- ui.handlers["main:change"]({target:{id:"skill-category",value:"browser"}});assert.equal(count(),6);
+ assert.match(ui.main.innerHTML,/スキル一覧/);assert.equal(count(),core.SHORTCUTS.length);
+ ui.handlers["main:change"]({target:{id:"skill-category",value:"browser"}});assert.equal(count(),core.SHORTCUTS.filter(x=>x.category==="browser").length);
  ui.handlers["main:change"]({target:{id:"skill-filter",value:"physical"}});assert.match(ui.main.innerHTML,/条件に合うスキルがありません/);
- ui.click({skillReset:"true"});assert.equal(count(),30);
+ ui.click({skillReset:"true"});assert.equal(count(),core.SHORTCUTS.length);
  ui.handlers["main:input"]({target:{id:"skill-query",value:"Ctrl+C",selectionStart:6}});assert.equal(count(),1);
  ui.click({skillDetail:"copy"});assert.match(ui.main.innerHTML,/学びの地図/);assert.match(ui.main.innerHTML,/回答方法別の記録/);
  ui.click({view:"skills"});assert.equal(count(),1);

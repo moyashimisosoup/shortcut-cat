@@ -3,13 +3,95 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const core = require("../src/shortcuts.js");
 
-test("five categories contain exactly 30 unique shortcuts", () => {
-  assert.equal(core.CATEGORIES.length, 5);
-  assert.equal(core.SHORTCUTS.length, 30);
-  assert.equal(new Set(core.SHORTCUTS.map(x => x.id)).size, 30);
-  for (const category of core.CATEGORIES) {
-    assert.equal(core.SHORTCUTS.filter(x => x.category === category.id).length, 6);
+// Learners' saved records point at these ids. Changing one silently orphans their progress.
+const V012 = [
+  ["copy","basic","Ctrl+C","⌘+C"],
+  ["paste","basic","Ctrl+V","⌘+V"],
+  ["cut","basic","Ctrl+X","⌘+X"],
+  ["undo","basic","Ctrl+Z","⌘+Z"],
+  ["redo","basic","Ctrl+Y","⌘+Shift+Z"],
+  ["select-all","basic","Ctrl+A","⌘+A"],
+  ["bold","editing","Ctrl+B","⌘+B"],
+  ["italic","editing","Ctrl+I","⌘+I"],
+  ["underline","editing","Ctrl+U","⌘+U"],
+  ["find","editing","Ctrl+F","⌘+F"],
+  ["save","editing","Ctrl+S","⌘+S"],
+  ["print","editing","Ctrl+P","⌘+P"],
+  ["new-tab","browser","Ctrl+T","⌘+T"],
+  ["close-tab","browser","Ctrl+W","⌘+W"],
+  ["restore-tab","browser","Ctrl+Shift+T","⌘+Shift+T"],
+  ["next-tab","browser","Ctrl+Tab","Ctrl+Tab"],
+  ["prev-tab","browser","Ctrl+Shift+Tab","Ctrl+Shift+Tab"],
+  ["address","browser","Ctrl+L","⌘+L"],
+  ["switch-app","window","Alt+Tab","⌘+Tab"],
+  ["desktop","window","Win+D","Fn+F11"],
+  ["screen-shot","window","Win+Shift+S","⌘+Shift+4"],
+  ["lock","window","Win+L","Ctrl+⌘+Q"],
+  ["minimize","window","Win+ArrowDown","⌘+M"],
+  ["app-fullscreen","window","Win+ArrowUp","Ctrl+⌘+F"],
+  ["new-folder","files","Ctrl+Shift+N","⌘+Shift+N"],
+  ["rename","files","F2","Return"],
+  ["file-search","files","Win+S","⌘+Space"],
+  ["file-info","files","Alt+Enter","⌘+I"],
+  ["trash","files","Delete","⌘+Delete"],
+  ["new-file-window","files","Ctrl+N","⌘+N"]
+];
+test("the original 30 skills keep their id, field and keys", () => {
+  for (const [id, category, win, mac] of V012) {
+    const item = core.BY_ID[id];
+    assert.deepEqual([id, item?.category, item?.win, item?.mac], [id, category, win, mac]);
   }
+});
+test("curriculum references are valid and every field has skills", () => {
+  assert.equal(new Set(core.SHORTCUTS.map(x => x.id)).size, core.SHORTCUTS.length);
+  for (const c of core.CATEGORIES) assert.ok(core.SHORTCUTS.some(x => x.category === c.id), c.id);
+  for (const x of core.SHORTCUTS) {
+    assert.ok(core.CATEGORIES.some(c => c.id === x.category), x.id);
+    for (const id of x.requires) assert.equal(core.BY_ID[id]?.category, x.category, x.id + " requires " + id);
+    for (const os of ["win", "mac"]) assert.ok(["page", "browser", "os"].includes(x.capture[os]), x.id);
+  }
+  for (const pair of core.LINKS) for (const id of pair) assert.ok(core.BY_ID[id], id);
+});
+test("every skill judged by real keys accepts its own keys on both OSes", () => {
+  const flags = { Ctrl: "ctrlKey", "⌘": "metaKey", Shift: "shiftKey", Alt: "altKey", Option: "altKey" };
+  for (const os of ["win", "mac"]) for (const item of core.SHORTCUTS) {
+    if (core.practiceMode(item, false, os) !== "physical") continue;
+    const parts = core.comboFor(item, os).split("+"), name = parts.pop(), event = {};
+    for (const p of parts) event[flags[p]] = true;
+    event.key = name === "Plus" ? "+" : name === "Space" ? " " : os === "mac" && name === "Return" ? "Enter" : os === "mac" && name === "Delete" ? "Backspace" : name;
+    assert.equal(core.matchesShortcut(event, item, os), true, os + " " + item.id);
+    assert.equal(core.matchesVirtual([...parts, name], item, os), true, os + " " + item.id);
+  }
+});
+test("digits, zoom and Option letters survive JIS and Mac key names", () => {
+  assert.ok(core.matchesShortcut({ key: "&", code: "Digit6", ctrlKey: true, shiftKey: true }, core.BY_ID["view-list"], "win"));
+  assert.ok(core.matchesShortcut({ key: ";", code: "Semicolon", ctrlKey: true }, core.BY_ID["zoom-in"], "win"));
+  assert.ok(core.matchesShortcut({ key: "+", code: "Semicolon", ctrlKey: true, shiftKey: true }, core.BY_ID["zoom-in"], "win"));
+  assert.ok(core.matchesShortcut({ key: "◊", code: "KeyV", metaKey: true, shiftKey: true, altKey: true }, core.BY_ID["paste-plain"], "mac"));
+  assert.ok(!core.matchesShortcut({ key: "ArrowRight", ctrlKey: true, shiftKey: true }, core.BY_ID["word-right"], "win"));
+});
+test("scrolling, tabbing, zooming and reloading with F5 are not wrong answers", () => {
+  for (const e of [{ key: "ArrowDown" }, { key: "Tab" }, { key: " " }, { key: "Enter" }, { key: "F5" }, { key: "a" }, { key: "+", ctrlKey: true }, { key: "0", ctrlKey: true }, { key: "Control", ctrlKey: true }])
+    assert.equal(core.isAnswerAttempt(e), false, JSON.stringify(e));
+  for (const e of [{ key: "x", ctrlKey: true }, { key: "Home" }, { key: "F2" }, { key: "ArrowLeft", altKey: true }, { key: "End", shiftKey: true }])
+    assert.equal(core.isAnswerAttempt(e), true, JSON.stringify(e));
+  assert.equal(core.describeKeys({ key: "ArrowLeft", metaKey: true, shiftKey: true }, "mac"), "⌘ + Shift + ←");
+});
+test("records of skills unknown to this version are kept, not erased", () => {
+  const later = { version: 1, items: { "excel-fill-down": { attempts: 4, correct: 4 } }, favorites: ["excel-fill-down"], scenarioRuns: { "excel-total": { runs: 2, physical: 1, lastDay: "2027-01-05" } } };
+  const p = core.record(later, "copy", "correct", "2027-01-06");
+  assert.equal(p.items["excel-fill-down"].correct, 4);
+  assert.deepEqual(p.favorites, ["excel-fill-down"]);
+  assert.equal(p.scenarioRuns["excel-total"].runs, 2);
+  assert.equal(p.items.copy.correct, 1);
+});
+test("skills open after their groundwork is learned", () => {
+  let p = core.initialProgress();
+  assert.equal(core.isOpen(p, core.BY_ID.copy), true);
+  assert.equal(core.isOpen(p, core.BY_ID.paste), false);
+  for (let i = 0; i < 3; i++) p = core.record(p, "copy", "correct", "2026-12-24");
+  assert.equal(core.isOpen(p, core.BY_ID.paste), true);
+  assert.deepEqual(core.nextSkills("copy").map(x => x.id), ["paste", "cut"]);
 });
 test("all entries include Windows and macOS labels and descriptions", () => {
   for (const item of core.SHORTCUTS) {
@@ -35,7 +117,7 @@ test("shift or alt additions are not accepted accidentally", () => {
 });
 test("reserved shortcuts are guide-only even when their event looks correct", () => {
   const item = core.BY_ID["close-tab"];
-  assert.equal(item.auto, false);
+  assert.equal(core.practiceMode(item), "virtual");
   assert.equal(core.matchesShortcut({
     key: "w", code: "KeyW", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false
   }, item, "win"), false);
@@ -49,11 +131,33 @@ test("progress upgrade requires enough correct repetitions", () => {
   p = core.record(p, "copy", "correct", "2026-12-10");
   p = core.record(p, "copy", "correct", "2026-12-10");
   assert.equal(core.level(p, "copy"), 2);
-  p = core.record(p, "copy", "correct", "2026-12-10");
   p = core.record(p, "copy", "correct", "2026-12-11");
+  assert.equal(core.level(p, "copy"), 2);
+  p = core.record(p, "copy", "correct", "2026-12-12");
   assert.equal(core.level(p, "copy"), 3);
   p = core.record(p, "copy", "wrong");
   assert.equal(core.level(p, "copy"), 2);
+});
+test("hinted answers are practice, two unaided answers make a skill learned", () => {
+  let p = core.initialProgress();
+  for (let i = 0; i < 6; i++) p = core.record(p, "copy", "correct", "2026-12-2" + i, { assisted: true });
+  assert.equal(core.level(p, "copy"), 1);
+  assert.deepEqual(p.items.copy.days, []);
+  p = core.record(p, "copy", "correct", "2026-12-26");
+  assert.equal(core.level(p, "copy"), 1);
+  p = core.record(p, "copy", "correct", "2026-12-26");
+  assert.equal(core.level(p, "copy"), 2);
+  let v = core.record(core.initialProgress(), "new-tab", "virtual", "2026-12-26", { assisted: true });
+  v = core.record(v, "new-tab", "virtual", "2026-12-26");
+  assert.equal(core.level(v, "new-tab"), 1);
+  assert.equal(core.level(core.record(v, "new-tab", "virtual", "2026-12-26"), "new-tab"), 2);
+});
+test("older records use the hints still visible in their recent answers", () => {
+  const recent = [true, true, false].map(assisted => ({ kind: "correct", day: "2026-12-15", assisted }));
+  const p = core.safeProgress({ version: 1, items: { copy: { attempts: 3, correct: 3, streak: 3, days: ["2026-12-15"], recent } } });
+  assert.equal(p.items.copy.assisted, 2);
+  assert.equal(core.level(p, "copy"), 1);
+  assert.equal(core.safeProgress(p).items.copy.assisted, 2);
 });
 test("manual confirmations never count as automatic correct", () => {
   let p = core.initialProgress();
@@ -130,7 +234,7 @@ test("review prioritizes weak and overdue before new, excludes future",()=>{
 });
 test("review dates roll over year and hint-assisted answer stays due",()=>{
  let p=core.initialProgress();
- for(const d of ["2026-12-30","2026-12-30","2026-12-30","2026-12-31","2026-12-31"])p=core.record(p,"copy","correct",d);
+ for(const d of ["2026-12-29","2026-12-30","2026-12-30","2026-12-31","2026-12-31"])p=core.record(p,"copy","correct",d);
  assert.equal(core.reviewInfo(p,"copy","2026-12-31").due,"2027-01-07");
  p=core.record(p,"copy","correct","2027-01-01",{assisted:true});
  assert.equal(core.reviewInfo(p,"copy","2027-01-01").state,"due");
@@ -164,9 +268,9 @@ test("skill list filters category, evidence and selected OS",()=>{
  for(let i=0;i<3;i++)p=core.record(p,"copy","correct","2026-12-10");
  p=core.record(p,"paste","wrong","2026-12-15");
  const list=(options={},os="win")=>core.skillList(p,os,"2026-12-15",options).map(x=>x.id);
- assert.equal(list().length,30);assert.equal(list({category:"basic"}).length,6);
+ assert.equal(list().length,core.SHORTCUTS.length);assert.equal(list({category:"basic"}).length,7);
  assert.deepEqual(list({filter:"physical"}),["copy"]);assert.deepEqual(list({filter:"weak"}),["paste"]);
- assert.deepEqual(list({filter:"due"}),["copy","paste"]);assert.equal(list({filter:"new"}).length,28);
+ assert.deepEqual(list({filter:"due"}),["copy","paste"]);assert.equal(list({filter:"new"}).length,core.SHORTCUTS.length-2);
  assert.deepEqual(list({query:"Ｃｔｒｌ ＋ Ｃ"}),["copy"]);assert.deepEqual(list({query:"⌘+C"}),[]);
  assert.deepEqual(list({query:"⌘+C"},"mac"),["copy"]);assert.deepEqual(list({category:"browser",filter:"physical"}),[]);
 });
@@ -178,14 +282,14 @@ test("favorites survive recording and cleaning without affecting mastery",()=>{
  assert.deepEqual(p.favorites,["copy"]);
  assert.deepEqual(core.skillList(p,"win","2026-12-15",{filter:"favorite"}).map(x=>x.id),["copy"]);
  assert.equal(core.toggleFavorite(p,"copy").favorites,undefined);
- assert.deepEqual(core.safeProgress({version:1,items:{},favorites:["copy","copy","constructor","bogus"]}).favorites,["copy"]);
+ assert.deepEqual(core.safeProgress({version:1,items:{},favorites:["copy","copy","__proto__","No Such",7]}).favorites,["copy"]);
 });
 test("focused practice follows sorted list, removes duplicates and bounds length",()=>{
  let p=core.record(core.initialProgress(),"paste","wrong","2026-12-14");
  const items=core.skillList(p,"win","2026-12-15",{sort:"weak"});
  assert.equal(items[0].id,"paste");
  assert.equal(core.focusedQueue(items,5).length,5);
- assert.equal(core.focusedQueue(items,30).length,30);
+ assert.equal(core.focusedQueue(items,Infinity).length,core.SHORTCUTS.length);
  assert.deepEqual(core.focusedQueue([items[0],items[0]],30),["paste"]);
 });
 
